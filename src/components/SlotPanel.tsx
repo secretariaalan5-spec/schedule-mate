@@ -139,75 +139,135 @@ function SlotPanel({ title, slots, appointments, date, variant, defaultTime, vac
 
   return (
     <div className="flex flex-col h-full overflow-hidden bg-transparent">
-      {/* Shift Header Card */}
-      <Card className="px-4 py-3 border-border shadow-none flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0 mb-2.5">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-foreground truncate">{title}</h3>
-          <div className="text-xs text-muted-foreground mt-0.5 tabular-nums flex flex-wrap items-center gap-x-3 gap-y-0.5">
-            {isFiltered ? (
-              <span>{occupied} {occupied === 1 ? "consulta encontrada" : "consultas encontradas"}</span>
-            ) : (
-              <>
-                <span className="font-medium text-foreground/80">{occupied}/{vacancies} ocupadas</span>
-                <span>{freeCount} {freeCount === 1 ? "vaga livre" : "vagas livres"}</span>
-              </>
-            )}
-            {occupied > 0 && (
-              <>
-                <span className="text-slot-printed-accent font-medium">{printedCount} imp.</span>
-                <span className="text-slot-pending-accent font-medium">{pendingCount} pend.</span>
-              </>
+      {/* Shift Header — Compact iOS section header on mobile, structured card on desktop */}
+      {isMobile ? (
+        <div className="px-1 pb-2 flex flex-col gap-2 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+                {title}
+              </h3>
+              <div className="text-xs text-muted-foreground mt-0.5 tabular-nums flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                {isFiltered ? (
+                  <span>{occupied} {occupied === 1 ? "encontrada" : "encontradas"}</span>
+                ) : (
+                  <span className="font-medium text-foreground/80">
+                    {freeCount} {freeCount === 1 ? "livre" : "livres"}
+                  </span>
+                )}
+                {occupied > 0 && (
+                  <>
+                    <span className="text-slot-printed-accent font-medium">{printedCount} imp.</span>
+                    <span className="text-slot-pending-accent font-medium">{pendingCount} pend.</span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {occupied > 0 && !isLoading && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {pendingCount > 0 && selectedIds.size === 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 px-2.5 rounded-full text-xs font-medium text-slot-pending-accent border-slot-pending-border bg-card"
+                    onClick={selectPending}
+                  >
+                    Pend. ({pendingCount})
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 px-2.5 rounded-full text-xs font-medium bg-card"
+                  onClick={toggleSelectAll}
+                >
+                  {selectedIds.size > 0 ? "Cancelar" : "Selecionar"}
+                </Button>
+                {selectedIds.size > 0 && (
+                  <Button
+                    size="sm"
+                    className="h-8 px-3 rounded-full text-xs font-medium gap-1"
+                    onClick={handlePrint}
+                  >
+                    <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                    {selectedIds.size}
+                  </Button>
+                )}
+              </div>
             )}
           </div>
         </div>
+      ) : (
+        <Card className="px-4 py-3 border-border shadow-none flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0 mb-2.5">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-foreground truncate">{title}</h3>
+            <div className="text-xs text-muted-foreground mt-0.5 tabular-nums flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              {isFiltered ? (
+                <span>{occupied} {occupied === 1 ? "consulta encontrada" : "consultas encontradas"}</span>
+              ) : (
+                <>
+                  <span className="font-medium text-foreground/80">{occupied}/{vacancies} ocupadas</span>
+                  <span>{freeCount} {freeCount === 1 ? "vaga livre" : "vagas livres"}</span>
+                </>
+              )}
+              {occupied > 0 && (
+                <>
+                  <span className="text-slot-printed-accent font-medium">{printedCount} imp.</span>
+                  <span className="text-slot-pending-accent font-medium">{pendingCount} pend.</span>
+                </>
+              )}
+            </div>
+          </div>
 
-        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-          {pendingCount > 0 && selectedIds.size === 0 && !isLoading && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 sm:h-8 px-2.5 text-xs font-medium text-slot-pending-accent border-slot-pending-border hover:bg-slot-pending-bg"
-              onClick={selectPending}
-              title="Selecionar apenas consultas não impressas"
-            >
-              Pendentes ({pendingCount})
-            </Button>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+            {pendingCount > 0 && selectedIds.size === 0 && !isLoading && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 px-2.5 text-xs font-medium text-slot-pending-accent border-slot-pending-border hover:bg-slot-pending-bg"
+                onClick={selectPending}
+                title="Selecionar apenas consultas não impressas"
+              >
+                Pendentes ({pendingCount})
+              </Button>
+            )}
 
-          {occupied > 0 && !isLoading && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 sm:h-8 px-2.5 text-xs font-medium"
-              onClick={toggleSelectAll}
-            >
-              {selectedIds.size > 0 ? "Cancelar seleção" : "Selecionar tudo"}
-            </Button>
-          )}
+            {occupied > 0 && !isLoading && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 px-2.5 text-xs font-medium"
+                onClick={toggleSelectAll}
+              >
+                {selectedIds.size > 0 ? "Cancelar seleção" : "Selecionar tudo"}
+              </Button>
+            )}
 
-          {selectedIds.size > 0 && (
-            <Button
-              size="sm"
-              className="h-9 sm:h-8 px-3 text-xs font-medium gap-1.5"
-              onClick={handlePrint}
-            >
-              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-              Imprimir ({selectedIds.size})
-            </Button>
-          )}
-        </div>
-      </Card>
+            {selectedIds.size > 0 && (
+              <Button
+                size="sm"
+                className="h-8 px-3 text-xs font-medium gap-1.5"
+                onClick={handlePrint}
+              >
+                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                Imprimir ({selectedIds.size})
+              </Button>
+            )}
+          </div>
+        </Card>
+      )}
 
-      {/* Slot Cards List */}
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-8 space-y-2">
+      {/* Slot List — iOS Grouped Inset List on mobile, cards on desktop */}
+      <div className={cn("flex-1 overflow-y-auto no-scrollbar", isMobile ? "pb-2" : "pb-8 space-y-2")}>
         {isLoading ? (
           <div className="space-y-2" aria-busy="true" aria-label="Carregando consultas">
             {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-[82px] w-full rounded-lg" />
+              <Skeleton key={i} className={cn("w-full", isMobile ? "h-14 rounded-xl" : "h-[82px] rounded-lg")} />
             ))}
           </div>
         ) : isError ? (
-          <Card className="p-6 border-border shadow-none text-center space-y-3">
+          <Card className="p-6 border-border shadow-none text-center space-y-3 rounded-2xl sm:rounded-lg">
             <AlertCircle className="w-6 h-6 text-destructive mx-auto" />
             <div className="space-y-1">
               <p className="text-sm font-medium text-foreground">Não foi possível carregar este turno</p>
@@ -221,7 +281,7 @@ function SlotPanel({ title, slots, appointments, date, variant, defaultTime, vac
             )}
           </Card>
         ) : isFiltered && visibleSlots.length === 0 ? (
-          <Card className="p-6 border-border shadow-none text-center space-y-2.5">
+          <Card className="p-6 border-border shadow-none text-center space-y-2.5 rounded-2xl sm:rounded-lg">
             <p className="text-sm font-medium text-foreground">Nenhuma consulta encontrada neste turno</p>
             <p className="text-xs text-muted-foreground">Nenhum agendamento corresponde à busca ou aos filtros ativos.</p>
             {onClearFilters && (
@@ -230,6 +290,142 @@ function SlotPanel({ title, slots, appointments, date, variant, defaultTime, vac
               </Button>
             )}
           </Card>
+        ) : isMobile ? (
+          <div className="rounded-2xl bg-card border border-border/80 overflow-hidden divide-y divide-border/70">
+            {visibleSlots.map(slot => {
+              const appt = getAppointment(slot);
+              const slotNum = String(slot).padStart(2, "0");
+              const isSelected = appt ? selectedIds.has(appt.id) : false;
+              const isPrinted = appt?.printed || false;
+
+              if (!appt) {
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    onClick={() => onOpenNewDialog(slot, variant)}
+                    className="w-full min-h-[50px] px-3.5 py-2.5 text-left flex items-center justify-between active:bg-muted/70 focus-visible:outline-none focus-visible:bg-muted/60 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono text-xs font-medium tabular-nums text-muted-foreground/75 w-5 text-right">
+                        {slotNum}
+                      </span>
+                      <span className="text-[14px] text-muted-foreground">Vaga livre</span>
+                    </div>
+                    <span className="h-7 w-7 rounded-full bg-muted/70 flex items-center justify-center text-muted-foreground">
+                      <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                  </button>
+                );
+              }
+
+              return (
+                <div
+                  key={slot}
+                  onClick={(e) => handlePatientClick(e, appt)}
+                  className={cn(
+                    "px-3.5 py-3 flex items-start gap-3 transition-colors active:opacity-90 cursor-pointer",
+                    isPrinted ? "bg-slot-printed-bg/75" : "bg-slot-pending-bg/75",
+                    isSelected && "ring-2 ring-inset ring-primary/50"
+                  )}
+                >
+                  <div className="flex flex-col items-center gap-1.5 pt-0.5 shrink-0" onClick={e => e.stopPropagation()}>
+                    <Checkbox
+                      checked={isSelected}
+                      onCheckedChange={() => toggleSelect(appt.id)}
+                      aria-label={`Selecionar vaga ${slotNum} — ${appt.patients?.name || "paciente"}`}
+                    />
+                    <span className="font-mono text-[11px] font-semibold tabular-nums text-muted-foreground">
+                      {slotNum}
+                    </span>
+                  </div>
+
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <h4 className="text-[14px] font-semibold text-foreground leading-snug break-words">
+                        {appt.patients?.name || "—"}
+                      </h4>
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "text-[11px] font-medium px-2 py-0.5 bg-card/90 shrink-0",
+                          isPrinted
+                            ? "text-slot-printed-accent border-slot-printed-border"
+                            : "text-slot-pending-accent border-slot-pending-border"
+                        )}
+                      >
+                        {isPrinted ? "Impresso" : "Pendente"}
+                      </Badge>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+                      <span className="font-mono text-foreground/85 flex items-center gap-1 tabular-nums">
+                        <Clock className="w-3 h-3 opacity-65" aria-hidden="true" />
+                        {appt.schedule_time || defaultTime}
+                      </span>
+                      {appt.patients?.psf && (
+                        <span className="font-medium text-foreground/90">{appt.patients.psf}</span>
+                      )}
+                      {appt.patients?.sus_card && (
+                        <span className="font-mono text-[11px]">SUS {appt.patients.sus_card}</span>
+                      )}
+                    </div>
+
+                    {(appt.reason || appt.type === "RETORNO" || appt.patients?.is_pregnant || appt.patients?.risk_classification === "ALTO") && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {appt.reason && (
+                          <span className="text-xs text-foreground/80 leading-snug">{appt.reason}</span>
+                        )}
+                        {appt.type === "RETORNO" && (
+                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-5 font-medium bg-card/90 text-primary border-primary/30">
+                            Retorno
+                          </Badge>
+                        )}
+                        {appt.patients?.risk_classification === "ALTO" && (
+                          <Badge variant="destructive" className="text-[10px] px-1.5 py-0 h-5 font-medium">
+                            Alto risco
+                          </Badge>
+                        )}
+                        {appt.patients?.is_pregnant && (
+                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-5 font-medium text-slot-overdue-accent bg-card/90 border-slot-overdue-border">
+                            Gestante
+                          </Badge>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Mobile touch action bar */}
+                    <div className="flex items-center gap-2 pt-1" onClick={e => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => onOpenEditDialog(appt, variant)}
+                        className="h-8 px-2.5 rounded-lg bg-card/90 border border-border/70 text-xs font-medium text-foreground/85 flex items-center gap-1.5 active:bg-muted"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => printAppointments([appt], onRefresh || onPatientsChanged)}
+                        className="h-8 px-2.5 rounded-lg bg-card/90 border border-border/70 text-xs font-medium text-foreground/85 flex items-center gap-1.5 active:bg-muted"
+                      >
+                        <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                        Imprimir
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(appt)}
+                        aria-label={`Excluir agendamento de ${appt.patients?.name || "paciente"}`}
+                        className="h-8 w-8 ml-auto rounded-lg bg-card/90 border border-border/70 text-destructive flex items-center justify-center active:bg-destructive/10"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         ) : (
         visibleSlots.map(slot => {
           const appt = getAppointment(slot);

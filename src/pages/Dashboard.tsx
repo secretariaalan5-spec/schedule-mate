@@ -371,22 +371,63 @@ export default function Dashboard() {
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col overflow-hidden relative">
         
-        {/* Mobile Top App Bar */}
+        {/* Mobile Top App Bar — Safe-area aware native iOS/Android header */}
         {isMobile && (
-          <header className="h-12 w-full bg-card border-b border-border flex justify-between items-center px-3 shrink-0 z-30">
-            <div className="flex items-center gap-2">
-              <img src="/logo.png" width={24} height={24} loading="lazy" decoding="async" className="w-6 h-6 object-contain" alt="Logo Saúde da Mulher" />
-              <h1 className="text-sm font-semibold text-foreground">Saúde da Mulher</h1>
+          <header
+            className="w-full bg-card/95 backdrop-blur-md border-b border-border/80 shrink-0 z-30"
+            style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
+          >
+            <div className="h-12 flex justify-between items-center px-4 gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src="/logo.png"
+                  width={26}
+                  height={26}
+                  loading="lazy"
+                  decoding="async"
+                  className="w-6 h-6 object-contain shrink-0"
+                  alt="Logo Saúde da Mulher"
+                />
+                <div className="min-w-0">
+                  <h1 className="text-[16px] font-semibold tracking-tight text-foreground truncate leading-tight">
+                    {tab === "agenda"
+                      ? "Agenda"
+                      : tab === "pacientes"
+                        ? "Pacientes"
+                        : tab === "unidades"
+                          ? "Unidades"
+                          : tab === "implanon"
+                            ? "Implanon"
+                            : tab === "emprestimos"
+                              ? "Empréstimos"
+                              : "Menu"}
+                  </h1>
+                </div>
+              </div>
+
+              {tab === "agenda" && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {!isToday && (
+                    <button
+                      type="button"
+                      onClick={handleToday}
+                      className="h-8 px-2.5 rounded-full text-xs font-semibold text-primary bg-primary/10 active:bg-primary/20 transition-colors"
+                    >
+                      Hoje
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleExport}
+                    aria-label="Exportar agenda do dia em Excel"
+                    title="Exportar Excel"
+                    className="h-9 w-9 rounded-full flex items-center justify-center text-foreground/80 active:bg-muted transition-colors"
+                  >
+                    <Download className="w-[18px] h-[18px]" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleExport}
-              className="h-7 px-2.5 text-xs gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Exportar
-            </Button>
           </header>
         )}
 
@@ -545,22 +586,22 @@ export default function Dashboard() {
         {/* Agenda tab */}
         {tab === "agenda" && (
           isMobile ? (
-            /* MOBILE AGENDA VIEW — Scrollable single page */
-            <div className="flex-1 min-h-0 overflow-y-auto w-full max-w-full overflow-x-hidden box-border p-3 space-y-3 pb-28 bg-background [-webkit-overflow-scrolling:touch]">
-              {/* Horizontal Scrollable Date Picker */}
-              <div className="w-full max-w-full overflow-hidden">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm capitalize font-semibold text-foreground">{currentMonthLabel}</span>
-                  <div className="flex items-center gap-1.5">
-                    {!isToday && (
-                      <Button variant="outline" size="sm" onClick={handleToday} className="h-9 px-2.5 text-xs font-medium">
-                        Hoje
-                      </Button>
-                    )}
+            /* MOBILE AGENDA VIEW — Native calendar strip + grouped slots */
+            <div className="flex-1 min-h-0 flex flex-col w-full max-w-full overflow-hidden bg-background">
+              {/* Fixed Native Week Strip (grid-cols-7, never clips Saturday) */}
+              <div className="bg-card border-b border-border/80 px-3 pt-2 pb-2.5 shrink-0">
+                <div className="flex items-center justify-between mb-2 px-1">
+                  <span className="text-[13px] capitalize font-semibold text-foreground tracking-tight">
+                    {currentMonthLabel}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <span className="text-xs font-medium text-muted-foreground tabular-nums mr-1">
+                      {totalOccupied}/{totalSlots || 32} vagas
+                    </span>
                     <button
                       type="button"
                       onClick={handlePrevWeek}
-                      className="h-9 w-9 flex items-center justify-center rounded-lg border border-border bg-card text-foreground active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="h-8 w-8 flex items-center justify-center rounded-full text-foreground/80 active:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       aria-label="Semana anterior"
                     >
                       <ChevronLeft className="w-4 h-4" aria-hidden="true" />
@@ -568,16 +609,18 @@ export default function Dashboard() {
                     <button
                       type="button"
                       onClick={handleNextWeek}
-                      className="h-9 w-9 flex items-center justify-center rounded-lg border border-border bg-card text-foreground active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="h-8 w-8 flex items-center justify-center rounded-full text-foreground/80 active:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       aria-label="Próxima semana"
                     >
-                      <ChevronLeft className="w-4 h-4 rotate-180" aria-hidden="true" />
+                      <ChevronRight className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
-                <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 w-full max-w-full">
+
+                <div className="grid grid-cols-7 gap-1 w-full">
                   {mobileDays.map((day) => {
                     const isSelected = day.dateStr === sched.selectedDate;
+                    const isDayToday = day.dateStr === todayKey;
                     return (
                       <button
                         type="button"
@@ -586,137 +629,146 @@ export default function Dashboard() {
                         aria-label={`${day.dayLabel}, dia ${day.dayNum}`}
                         onClick={() => sched.setSelectedDate(day.dateStr)}
                         className={cn(
-                          "flex-shrink-0 flex flex-col items-center justify-center w-12 h-14 rounded-lg border cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "flex flex-col items-center justify-center h-[52px] rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           isSelected
-                            ? "bg-primary text-primary-foreground border-primary font-semibold"
-                            : day.isOccupied
-                              ? "bg-slot-printed-bg border-slot-printed-border text-slot-printed-accent font-semibold"
-                              : "bg-card border-border text-muted-foreground"
+                            ? "bg-primary text-primary-foreground shadow-sm"
+                            : isDayToday
+                              ? "bg-primary/10 text-primary"
+                              : "text-foreground active:bg-muted"
                         )}
                       >
-                        <span className={cn("text-[11px] font-medium", isSelected ? "text-primary-foreground/90" : "text-muted-foreground")}>
+                        <span
+                          className={cn(
+                            "text-[10px] font-semibold tracking-wide leading-none",
+                            isSelected
+                              ? "text-primary-foreground/85"
+                              : isDayToday
+                                ? "text-primary"
+                                : "text-muted-foreground"
+                          )}
+                        >
                           {day.dayLabel}
                         </span>
-                        <span className="text-sm font-semibold tabular-nums mt-0.5">{day.dayNum}</span>
+                        <span className="text-[15px] font-semibold tabular-nums leading-tight mt-1">
+                          {day.dayNum}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "w-1 h-1 rounded-full mt-0.5 transition-opacity",
+                            day.isOccupied
+                              ? isSelected
+                                ? "bg-primary-foreground/90 opacity-100"
+                                : "bg-slot-printed-accent opacity-100"
+                              : "opacity-0"
+                          )}
+                        />
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Compact occupancy summary */}
-              <Card className="p-3.5 border-border shadow-none w-full max-w-full box-border">
-                <div className="flex items-baseline justify-between gap-2 mb-2">
-                  <span className="text-xs font-semibold text-foreground truncate">
-                    {sched.selectedDate ? formatDateFull(sched.selectedDate) : "Selecione uma data"}
-                  </span>
-                  <span className="text-xs font-semibold text-primary tabular-nums shrink-0">
-                    {totalOccupied}/{totalSlots || 32}
-                  </span>
-                </div>
-                <Progress
-                  value={Math.min(100, Math.round((totalOccupied / (totalSlots || 32)) * 100))}
-                  className="h-1.5"
-                />
-                <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
-                  <span>
-                    Manhã: {morningTotal - morningOccupied} livres · Tarde: {afternoonTotal - afternoonOccupied} livres
-                  </span>
-                </div>
-              </Card>
-
-              {/* Segmented Control for Turnos */}
+              {/* Scrollable Agenda Body */}
               <div
-                role="tablist"
-                aria-label="Selecionar turno"
-                className="flex bg-muted p-1 rounded-lg border border-border"
+                className="flex-1 min-h-0 overflow-y-auto w-full max-w-full overflow-x-hidden px-3 pt-3 space-y-3 [-webkit-overflow-scrolling:touch]"
+                style={{ paddingBottom: "calc(5.25rem + env(safe-area-inset-bottom, 0px))" }}
               >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mobileShift === "morning"}
-                  onClick={() => setMobileShift("morning")}
-                  className={cn(
-                    "flex-1 h-10 rounded-md font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    mobileShift === "morning"
-                      ? "bg-card text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  <Sun className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Manhã</span>
-                  <span className="font-mono text-[11px] tabular-nums opacity-75">
-                    {morningOccupied}/{morningTotal}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mobileShift === "afternoon"}
-                  onClick={() => setMobileShift("afternoon")}
-                  className={cn(
-                    "flex-1 h-10 rounded-md font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    mobileShift === "afternoon"
-                      ? "bg-card text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  <Moon className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Tarde</span>
-                  <span className="font-mono text-[11px] tabular-nums opacity-75">
-                    {afternoonOccupied}/{afternoonTotal}
-                  </span>
-                </button>
-              </div>
-
-              {/* Mobile search */}
-              <div className="relative">
-                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-                <Input
-                  value={agendaSearch}
-                  onChange={(e) => setAgendaSearch(e.target.value)}
-                  placeholder="Buscar paciente no dia..."
-                  aria-label="Buscar paciente no dia"
-                  className="h-10 pl-9 pr-9 text-sm bg-card"
-                />
-                {agendaSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setAgendaSearch("")}
-                    className="absolute right-0 top-0 h-10 w-10 flex items-center justify-center text-muted-foreground hover:text-foreground"
-                    aria-label="Limpar busca"
+                {/* Segmented Control (iOS-style) + subtle occupancy progress */}
+                <div className="space-y-2">
+                  <div
+                    role="tablist"
+                    aria-label="Selecionar turno"
+                    className="grid grid-cols-2 bg-muted/90 p-1 rounded-xl"
                   >
-                    <X className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mobileShift === "morning"}
+                      onClick={() => setMobileShift("morning")}
+                      className={cn(
+                        "h-9 rounded-[9px] font-semibold text-[13px] flex items-center justify-center gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        mobileShift === "morning"
+                          ? "bg-card text-foreground shadow-sm"
+                          : "text-muted-foreground"
+                      )}
+                    >
+                      <Sun className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Manhã</span>
+                      <span className="font-mono text-[11px] tabular-nums opacity-70">
+                        {morningOccupied}/{morningTotal}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mobileShift === "afternoon"}
+                      onClick={() => setMobileShift("afternoon")}
+                      className={cn(
+                        "h-9 rounded-[9px] font-semibold text-[13px] flex items-center justify-center gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        mobileShift === "afternoon"
+                          ? "bg-card text-foreground shadow-sm"
+                          : "text-muted-foreground"
+                      )}
+                    >
+                      <Moon className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Tarde</span>
+                      <span className="font-mono text-[11px] tabular-nums opacity-70">
+                        {afternoonOccupied}/{afternoonTotal}
+                      </span>
+                    </button>
+                  </div>
 
-              {/* Turn Content List */}
-              {shifts.filter(s => s.label === mobileShift).map(shift => (
-                <div key={shift.id} className="bg-transparent">
-                  <SlotPanel
-                    title={shift.display_title}
-                    slots={Array.from({ length: shift.end_slot - shift.start_slot + 1 }, (_, i) => i + shift.start_slot)}
-                    appointments={filteredAppointments}
-                    date={sched.selectedDate}
-                    variant={shift.label as any}
-                    defaultTime={shift.default_time}
-                    vacancies={shift.end_slot - shift.start_slot + 1}
-                    onAdd={sched.addAppointment}
-                    onRemove={sched.removeAppointment}
-                    onPatientsChanged={handleRefresh}
-                    onRefresh={() => sched.fetchAppointments()}
-                    onUpdateTime={sched.updateAppointmentTime}
-                    onUpdateAppointment={sched.updateAppointment}
-                    onOpenNewDialog={openNewDialog}
-                    onOpenEditDialog={openEditDialog}
-                    isLoading={sched.loading}
-                    isError={sched.isError}
-                    isFiltered={hasActiveFilters}
-                    onClearFilters={clearFilters}
-                  />
+                  {/* Compact iOS-style search bar */}
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                    <Input
+                      value={agendaSearch}
+                      onChange={(e) => setAgendaSearch(e.target.value)}
+                      placeholder="Buscar paciente no dia..."
+                      aria-label="Buscar paciente no dia"
+                      className="h-10 pl-9 pr-9 rounded-xl bg-card border-border/80 text-sm shadow-none"
+                    />
+                    {agendaSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setAgendaSearch("")}
+                        className="absolute right-0 top-0 h-10 w-10 flex items-center justify-center text-muted-foreground active:text-foreground"
+                        aria-label="Limpar busca"
+                      >
+                        <X className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              ))}
+
+                {/* Turn Content List */}
+                {shifts.filter(s => s.label === mobileShift).map(shift => (
+                  <div key={shift.id} className="bg-transparent">
+                    <SlotPanel
+                      title={shift.display_title}
+                      slots={Array.from({ length: shift.end_slot - shift.start_slot + 1 }, (_, i) => i + shift.start_slot)}
+                      appointments={filteredAppointments}
+                      date={sched.selectedDate}
+                      variant={shift.label as any}
+                      defaultTime={shift.default_time}
+                      vacancies={shift.end_slot - shift.start_slot + 1}
+                      onAdd={sched.addAppointment}
+                      onRemove={sched.removeAppointment}
+                      onPatientsChanged={handleRefresh}
+                      onRefresh={() => sched.fetchAppointments()}
+                      onUpdateTime={sched.updateAppointmentTime}
+                      onUpdateAppointment={sched.updateAppointment}
+                      onOpenNewDialog={openNewDialog}
+                      onOpenEditDialog={openEditDialog}
+                      isLoading={sched.loading}
+                      isError={sched.isError}
+                      isFiltered={hasActiveFilters}
+                      onClearFilters={clearFilters}
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
           ) : (
             /* DESKTOP AGENDA VIEW — Side by Side */
@@ -847,8 +899,8 @@ export default function Dashboard() {
 
         {/* Patients tab */}
         {tab === "pacientes" && (
-          <div className="flex-1 min-h-0 overflow-hidden p-2.5 sm:p-4 md:p-5 pb-20 md:pb-5 flex flex-col">
-            <div className="flex-1 min-h-0 w-full bg-card rounded-xl border border-border shadow-sm overflow-hidden flex flex-col">
+          <div className="flex-1 min-h-0 overflow-hidden p-0 md:p-5 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-5 flex flex-col">
+            <div className="flex-1 min-h-0 w-full bg-card rounded-none md:rounded-xl border-0 md:border border-border md:shadow-sm overflow-hidden flex flex-col">
               <Suspense fallback={<div className="flex items-center justify-center h-full"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>}>
                 <PatientManager onGetHistory={sched.getPatientHistory} />
               </Suspense>
@@ -858,8 +910,8 @@ export default function Dashboard() {
 
         {/* Health Units tab */}
         {tab === "unidades" && (
-          <div className="flex-1 min-h-0 overflow-hidden p-2.5 sm:p-4 md:p-5 pb-20 md:pb-5 flex flex-col">
-            <div className="flex-1 min-h-0 w-full bg-card rounded-xl border border-border shadow-sm overflow-hidden flex flex-col">
+          <div className="flex-1 min-h-0 overflow-hidden p-0 md:p-5 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-5 flex flex-col">
+            <div className="flex-1 min-h-0 w-full bg-card rounded-none md:rounded-xl border-0 md:border border-border md:shadow-sm overflow-hidden flex flex-col">
               <Suspense fallback={<div className="flex items-center justify-center h-full"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>}>
                 <HealthUnitsManager />
               </Suspense>
@@ -869,8 +921,8 @@ export default function Dashboard() {
 
         {/* Implanon tab */}
         {tab === "implanon" && (
-          <div className="flex-1 min-h-0 overflow-hidden p-2.5 sm:p-4 md:p-5 pb-20 md:pb-5 flex flex-col">
-            <div className="flex-1 min-h-0 w-full bg-card rounded-xl border border-border shadow-sm overflow-hidden flex flex-col">
+          <div className="flex-1 min-h-0 overflow-hidden p-0 md:p-5 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-5 flex flex-col">
+            <div className="flex-1 min-h-0 w-full bg-card rounded-none md:rounded-xl border-0 md:border border-border md:shadow-sm overflow-hidden flex flex-col">
               <Suspense fallback={<div className="flex items-center justify-center h-full"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>}>
                 <ImplanonManager />
               </Suspense>
@@ -880,8 +932,8 @@ export default function Dashboard() {
 
         {/* Loans tab */}
         {tab === "emprestimos" && (
-          <div className="flex-1 min-h-0 overflow-hidden p-2.5 sm:p-4 md:p-5 pb-20 md:pb-5 flex flex-col">
-            <div className="flex-1 min-h-0 w-full bg-card rounded-xl border border-border shadow-sm overflow-hidden flex flex-col">
+          <div className="flex-1 min-h-0 overflow-hidden p-0 md:p-5 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-5 flex flex-col">
+            <div className="flex-1 min-h-0 w-full bg-card rounded-none md:rounded-xl border-0 md:border border-border md:shadow-sm overflow-hidden flex flex-col">
               <Suspense fallback={<div className="flex items-center justify-center h-full"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>}>
                 <LoanManager />
               </Suspense>
@@ -891,7 +943,10 @@ export default function Dashboard() {
 
         {/* MOBILE MENU TAB */}
         {tab === "menu" && isMobile && (
-          <div className="flex-1 overflow-auto p-4 space-y-4 bg-background pb-28">
+          <div
+            className="flex-1 overflow-auto p-4 space-y-4 bg-background [-webkit-overflow-scrolling:touch]"
+            style={{ paddingBottom: "calc(5.25rem + env(safe-area-inset-bottom, 0px))" }}
+          >
             {/* User Profile Card */}
             <div className="bg-card rounded-xl border border-border p-4 flex items-center gap-3.5">
               <div className="w-11 h-11 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-semibold text-sm shrink-0">
@@ -1000,60 +1055,82 @@ export default function Dashboard() {
       {/* InviteLink dialog - available from menu tab */}
       <InviteLink open={teamOpen} onOpenChange={setTeamOpen} />
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation Bar — Native iOS/Android Tab Bar */}
       {isMobile && (
-        <nav className="fixed bottom-0 left-0 right-0 z-50 flex justify-around items-center px-2 py-1.5 bg-card border-t border-border pb-safe">
-          <button
-            onClick={() => setTab("agenda")}
-            className={cn(
-              "flex flex-col items-center justify-center py-1.5 px-3 transition-colors rounded-md flex-1 max-w-[84px]",
-              tab === "agenda"
-                ? "text-primary font-semibold bg-primary/10"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <CalendarDays className="w-5 h-5" />
-            <span className="text-[11px] leading-none mt-1">Agenda</span>
-          </button>
-          
-          <button
-            onClick={() => setTab("pacientes")}
-            className={cn(
-              "flex flex-col items-center justify-center py-1.5 px-3 transition-colors rounded-md flex-1 max-w-[84px]",
-              tab === "pacientes"
-                ? "text-primary font-semibold bg-primary/10"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Users className="w-5 h-5" />
-            <span className="text-[11px] leading-none mt-1">Pacientes</span>
-          </button>
+        <nav
+          aria-label="Navegação principal"
+          className="fixed bottom-0 left-0 right-0 z-50 bg-card/95 backdrop-blur-lg border-t border-border/80"
+          style={{ paddingBottom: "max(0.4rem, env(safe-area-inset-bottom, 0px))" }}
+        >
+          <div className="grid grid-cols-4 items-center px-2 pt-1.5">
+            <button
+              type="button"
+              onClick={() => setTab("agenda")}
+              aria-current={tab === "agenda" ? "page" : undefined}
+              className={cn(
+                "flex flex-col items-center justify-center min-h-[46px] rounded-xl transition-colors active:scale-95",
+                tab === "agenda" ? "text-primary" : "text-muted-foreground"
+              )}
+            >
+              <CalendarDays className="w-[22px] h-[22px]" strokeWidth={tab === "agenda" ? 2.25 : 1.75} aria-hidden="true" />
+              <span className={cn("text-[10px] leading-none mt-1", tab === "agenda" ? "font-semibold" : "font-medium")}>
+                Agenda
+              </span>
+            </button>
 
-          <button
-            onClick={() => setTab("unidades")}
-            className={cn(
-              "flex flex-col items-center justify-center py-1.5 px-3 transition-colors rounded-md flex-1 max-w-[84px]",
-              tab === "unidades"
-                ? "text-primary font-semibold bg-primary/10"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Building className="w-5 h-5" />
-            <span className="text-[11px] leading-none mt-1">Unidades</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setTab("pacientes")}
+              aria-current={tab === "pacientes" ? "page" : undefined}
+              className={cn(
+                "flex flex-col items-center justify-center min-h-[46px] rounded-xl transition-colors active:scale-95",
+                tab === "pacientes" ? "text-primary" : "text-muted-foreground"
+              )}
+            >
+              <Users className="w-[22px] h-[22px]" strokeWidth={tab === "pacientes" ? 2.25 : 1.75} aria-hidden="true" />
+              <span className={cn("text-[10px] leading-none mt-1", tab === "pacientes" ? "font-semibold" : "font-medium")}>
+                Pacientes
+              </span>
+            </button>
 
-          <button
-            onClick={() => setTab("menu")}
-            className={cn(
-              "flex flex-col items-center justify-center py-1.5 px-3 transition-colors rounded-md flex-1 max-w-[84px]",
-              tab === "menu"
-                ? "text-primary font-semibold bg-primary/10"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Menu className="w-5 h-5" />
-            <span className="text-[11px] leading-none mt-1">Menu</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setTab("unidades")}
+              aria-current={tab === "unidades" ? "page" : undefined}
+              className={cn(
+                "flex flex-col items-center justify-center min-h-[46px] rounded-xl transition-colors active:scale-95",
+                tab === "unidades" ? "text-primary" : "text-muted-foreground"
+              )}
+            >
+              <Building className="w-[22px] h-[22px]" strokeWidth={tab === "unidades" ? 2.25 : 1.75} aria-hidden="true" />
+              <span className={cn("text-[10px] leading-none mt-1", tab === "unidades" ? "font-semibold" : "font-medium")}>
+                Unidades
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab("menu")}
+              aria-current={tab === "menu" || tab === "implanon" || tab === "emprestimos" ? "page" : undefined}
+              className={cn(
+                "relative flex flex-col items-center justify-center min-h-[46px] rounded-xl transition-colors active:scale-95",
+                tab === "menu" || tab === "implanon" || tab === "emprestimos" ? "text-primary" : "text-muted-foreground"
+              )}
+            >
+              <div className="relative">
+                <Menu className="w-[22px] h-[22px]" strokeWidth={tab === "menu" || tab === "implanon" || tab === "emprestimos" ? 2.25 : 1.75} aria-hidden="true" />
+                {pendingTeamCount > 0 && (
+                  <span
+                    aria-label={`${pendingTeamCount} solicitações pendentes`}
+                    className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-destructive ring-2 ring-card"
+                  />
+                )}
+              </div>
+              <span className={cn("text-[10px] leading-none mt-1", tab === "menu" || tab === "implanon" || tab === "emprestimos" ? "font-semibold" : "font-medium")}>
+                Menu
+              </span>
+            </button>
+          </div>
         </nav>
       )}
     </div>
