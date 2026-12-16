@@ -1,7 +1,21 @@
-import { useState, useMemo, memo } from "react";
+import { useState, useMemo, useEffect, memo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Trash2, UserPlus, Printer, Clock, Edit2 } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Trash2, UserPlus, Printer, Clock, Edit2, AlertCircle, RefreshCw } from "lucide-react";
 import type { Appointment, Patient } from "@/hooks/useScheduling";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { printAppointments } from "./PrintSlip";
@@ -26,14 +40,25 @@ interface Props {
   // Dialog is now managed externally (Dashboard) so it survives tab changes
   onOpenNewDialog: (slot: number, variant: string) => void;
   onOpenEditDialog: (appt: Appointment, variant: string) => void;
+  isLoading?: boolean;
+  isError?: boolean;
+  isFiltered?: boolean;
+  onClearFilters?: () => void;
 }
 
-function SlotPanel({ title, slots, appointments, date, variant, defaultTime, vacancies, onAdd, onRemove, onPatientsChanged, onRefresh, onUpdateTime, onUpdateAppointment, preselectedPatient, onClearPreselectedPatient, onOpenNewDialog, onOpenEditDialog }: Props) {
+function SlotPanel({ title, slots, appointments, date, variant, defaultTime, vacancies, onAdd, onRemove, onPatientsChanged, onRefresh, onUpdateTime, onUpdateAppointment, preselectedPatient, onClearPreselectedPatient, onOpenNewDialog, onOpenEditDialog, isLoading = false, isError = false, isFiltered = false, onClearFilters }: Props) {
   const isMobile = useIsMobile();
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [editingTimeId, setEditingTimeId] = useState<string | null>(null);
   const [editTimeValue, setEditTimeValue] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<Appointment | null>(null);
+
+  // Clear selection when changing date
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setEditingTimeId(null);
+  }, [date]);
 
   const bySlot = useMemo(() => {
     const m = new Map<number, Appointment>();
@@ -43,7 +68,7 @@ function SlotPanel({ title, slots, appointments, date, variant, defaultTime, vac
   const getAppointment = (slot: number) => bySlot.get(slot);
 
   const occupied = slots.filter(s => getAppointment(s)).length;
-  const printedCount = appointments.filter(a => a.printed).length;
+  const printedCount = slots.filter(s => getAppointment(s)?.printed).length;
   const pendingCount = occupied - printedCount;
   const freeCount = vacancies - occupied;
 
@@ -56,10 +81,27 @@ function SlotPanel({ title, slots, appointments, date, variant, defaultTime, vac
     });
   };
 
-  const selectAll = () => {
+  const toggleSelectAll = () => {
+    if (selectedIds.size > 0) {
+      setSelectedIds(new Set());
+      return;
+    }
     const allIds = slots.map(s => getAppointment(s)?.id).filter(Boolean) as string[];
-    setSelectedIds(prev => prev.size === allIds.length ? new Set() : new Set(allIds));
+    setSelectedIds(new Set(allIds));
   };
+
+  const selectPending = () => {
+    const pendingIds = slots
+      .map(s => getAppointment(s))
+      .filter((a): a is Appointment => !!a && !a.printed)
+      .map(a => a.id);
+    setSelectedIds(new Set(pendingIds));
+  };
+
+  const visibleSlots = useMemo(() => {
+    if (!isFiltered) return slots;
+    return slots.filter(s => bySlot.has(s));
+  }, [isFiltered, slots, bySlot]);
 
   const handlePrint = () => {
     const toPrint = appointments.filter(a => selectedIds.has(a.id));
@@ -81,6 +123,14 @@ function SlotPanel({ title, slots, appointments, date, variant, defaultTime, vac
     setEditingTimeId(null);
   };
 
+  const handleTimeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      saveTime();
+    } else if (e.key === "Escape") {
+      setEditingTimeId(null);
+    }
+  };
+
   const handlePatientClick = (e: React.MouseEvent, appt: Appointment) => {
     const selection = window.getSelection()?.toString();
     if (selection && selection.trim().length > 0) return;
@@ -89,55 +139,99 @@ function SlotPanel({ title, slots, appointments, date, variant, defaultTime, vac
 
   return (
     <div className="flex flex-col h-full overflow-hidden bg-transparent">
-      {/* Header */}
-      <header className="p-2 sm:p-4 pb-2 sm:pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 shrink-0 bg-transparent">
-        <div className="flex items-center gap-2">
-          <div className={cn(
-            "w-2.5 h-2.5 rounded-full shrink-0",
-            variant === "morning" ? "bg-orange-500" : "bg-primary"
-          )} />
-          <h3 className="text-title-sm font-bold uppercase text-on-surface">{title}</h3>
-        </div>
-
-        <div className="flex items-center justify-between sm:justify-end gap-3 flex-wrap">
-          <div className="text-[11px] font-bold text-on-surface-variant flex gap-3">
-            <span className="text-secondary" title="Impressos">✓ {printedCount}</span>
-            <span className="text-orange-500" title="Pendentes">-{pendingCount}</span>
-            <span className="opacity-60">{freeCount} livres</span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2.5 text-[10px] font-bold uppercase hover:bg-white/60 border border-outline-variant/60 rounded-lg text-on-surface-variant"
-              onClick={selectAll}
-            >
-              {selectedIds.size > 0 ? "Limpar" : "Selecionar"}
-            </Button>
-            
-            {selectedIds.size > 0 && (
-              <Button
-                size="sm"
-                className="h-7 px-2.5 text-[10px] font-bold uppercase text-white gap-1 rounded-lg shadow-sm"
-                style={{ background: "#6c0029" }}
-                onClick={handlePrint}
-              >
-                <Printer className="w-3 h-3" />
-                Imprimir ({selectedIds.size})
-              </Button>
+      {/* Shift Header Card */}
+      <Card className="px-4 py-3 border-border shadow-none flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0 mb-2.5">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-foreground truncate">{title}</h3>
+          <div className="text-xs text-muted-foreground mt-0.5 tabular-nums flex flex-wrap items-center gap-x-3 gap-y-0.5">
+            {isFiltered ? (
+              <span>{occupied} {occupied === 1 ? "consulta encontrada" : "consultas encontradas"}</span>
+            ) : (
+              <>
+                <span className="font-medium text-foreground/80">{occupied}/{vacancies} ocupadas</span>
+                <span>{freeCount} {freeCount === 1 ? "vaga livre" : "vagas livres"}</span>
+              </>
+            )}
+            {occupied > 0 && (
+              <>
+                <span className="text-slot-printed-accent font-medium">{printedCount} imp.</span>
+                <span className="text-slot-pending-accent font-medium">{pendingCount} pend.</span>
+              </>
             )}
           </div>
-
-          <span className="text-body-sm font-bold text-on-surface-variant bg-white px-2.5 py-0.5 border border-outline-variant/60 rounded-md shrink-0">
-            {occupied}/{vacancies}
-          </span>
         </div>
-      </header>
 
-      {/* Cards */}
-      <div className="flex-1 overflow-y-auto no-scrollbar p-1 pb-10 space-y-1.5 sm:space-y-3">
-        {slots.map(slot => {
+        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+          {pendingCount > 0 && selectedIds.size === 0 && !isLoading && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 sm:h-8 px-2.5 text-xs font-medium text-slot-pending-accent border-slot-pending-border hover:bg-slot-pending-bg"
+              onClick={selectPending}
+              title="Selecionar apenas consultas não impressas"
+            >
+              Pendentes ({pendingCount})
+            </Button>
+          )}
+
+          {occupied > 0 && !isLoading && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 sm:h-8 px-2.5 text-xs font-medium"
+              onClick={toggleSelectAll}
+            >
+              {selectedIds.size > 0 ? "Cancelar seleção" : "Selecionar tudo"}
+            </Button>
+          )}
+
+          {selectedIds.size > 0 && (
+            <Button
+              size="sm"
+              className="h-9 sm:h-8 px-3 text-xs font-medium gap-1.5"
+              onClick={handlePrint}
+            >
+              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+              Imprimir ({selectedIds.size})
+            </Button>
+          )}
+        </div>
+      </Card>
+
+      {/* Slot Cards List */}
+      <div className="flex-1 overflow-y-auto no-scrollbar pb-8 space-y-2">
+        {isLoading ? (
+          <div className="space-y-2" aria-busy="true" aria-label="Carregando consultas">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-[82px] w-full rounded-lg" />
+            ))}
+          </div>
+        ) : isError ? (
+          <Card className="p-6 border-border shadow-none text-center space-y-3">
+            <AlertCircle className="w-6 h-6 text-destructive mx-auto" />
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-foreground">Não foi possível carregar este turno</p>
+              <p className="text-xs text-muted-foreground">Verifique sua conexão e tente novamente.</p>
+            </div>
+            {onRefresh && (
+              <Button variant="outline" size="sm" onClick={onRefresh} className="gap-1.5">
+                <RefreshCw className="w-3.5 h-3.5" />
+                Tentar novamente
+              </Button>
+            )}
+          </Card>
+        ) : isFiltered && visibleSlots.length === 0 ? (
+          <Card className="p-6 border-border shadow-none text-center space-y-2.5">
+            <p className="text-sm font-medium text-foreground">Nenhuma consulta encontrada neste turno</p>
+            <p className="text-xs text-muted-foreground">Nenhum agendamento corresponde à busca ou aos filtros ativos.</p>
+            {onClearFilters && (
+              <Button variant="outline" size="sm" onClick={onClearFilters}>
+                Limpar filtros
+              </Button>
+            )}
+          </Card>
+        ) : (
+        visibleSlots.map(slot => {
           const appt = getAppointment(slot);
           const slotNum = String(slot).padStart(2, "0");
           const isSelected = appt ? selectedIds.has(appt.id) : false;
@@ -146,146 +240,204 @@ function SlotPanel({ title, slots, appointments, date, variant, defaultTime, vac
           return (
             <div key={slot}>
               {appt ? (
-                <div
+                <Card
                   className={cn(
-                    "border rounded-lg sm:shadow-sm flex gap-2.5 sm:gap-4 p-2.5 sm:p-4 sm:hover:shadow-md transition-colors cursor-pointer group border-l-4",
+                    "px-3.5 py-3 shadow-none flex items-start gap-3 transition-colors cursor-pointer group",
                     isPrinted
-                      ? "bg-emerald-50/30 border-emerald-200 border-l-emerald-600"
-                      : "bg-amber-50/40 border-amber-200 border-l-amber-500",
-                    isSelected ? "ring-2 ring-primary/40 border-primary" : ""
+                      ? "bg-slot-printed-bg border-slot-printed-border hover:border-slot-printed-accent/60"
+                      : "bg-slot-pending-bg border-slot-pending-border hover:border-slot-pending-accent/60",
+                    isSelected && "ring-2 ring-primary/40 border-primary"
                   )}
                   onClick={(e) => handlePatientClick(e, appt)}
                 >
-                  <div className="flex flex-col items-center gap-1.5 sm:gap-2 shrink-0" onClick={e => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
+                  {/* Left rail: checkbox + slot number stacked to maximize name width */}
+                  <div className="flex flex-col items-center gap-1.5 pt-0.5 shrink-0" onClick={e => e.stopPropagation()}>
+                    <Checkbox
                       checked={isSelected}
-                      onChange={() => toggleSelect(appt.id)}
-                      className="rounded border-outline-variant text-primary focus:ring-primary w-4 h-4 cursor-pointer"
+                      onCheckedChange={() => toggleSelect(appt.id)}
+                      aria-label={`Selecionar vaga ${slotNum} — ${appt.patients?.name || "paciente"}`}
                     />
-                    <span className="text-title-sm font-bold text-on-surface-variant opacity-40">{slotNum}</span>
+                    <span className="font-mono text-xs font-semibold tabular-nums text-muted-foreground">
+                      {slotNum}
+                    </span>
                   </div>
 
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-body-md font-bold text-on-surface group-hover:text-primary transition-colors truncate">
-                      {appt.patients?.name || "—"}
-                    </h4>
-                    
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[11px] font-bold text-on-surface-variant/80">
-                      {appt.patients?.sus_card && (
-                        <span className="font-mono text-[10px] bg-white/80 border border-slate-200 px-1.5 py-0.5 rounded text-slate-700">
-                          {appt.patients.sus_card}
-                        </span>
-                      )}
-                      {appt.patients?.psf && (
-                        <span className="text-primary bg-primary/10 px-1.5 py-0.5 rounded text-[10px] uppercase font-black">
-                          ({appt.patients.psf})
-                        </span>
-                      )}
-                      {appt.patients?.risk_classification === "ALTO" && (
-                        <span className="text-error font-extrabold uppercase text-[10px]">Alto Risco</span>
-                      )}
-                      {appt.patients?.is_pregnant && (
-                        <span className="text-error font-extrabold uppercase text-[10px]">Gestante</span>
-                      )}
+                  {/* Main structured content */}
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    {/* Row 1: Full patient name + status badge & actions */}
+                    <div className="flex items-start justify-between gap-2">
+                      <h4 className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors leading-snug truncate">
+                        {appt.patients?.name || "—"}
+                      </h4>
+
+                      <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
+                        <div className={cn(
+                          "flex items-center gap-0.5 transition-opacity",
+                          isMobile ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                        )}>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 sm:h-7 sm:w-7 text-muted-foreground hover:text-primary hover:bg-card/80"
+                            onClick={() => onOpenEditDialog(appt, variant)}
+                            title="Editar consulta"
+                            aria-label={`Editar consulta de ${appt.patients?.name || "paciente"}`}
+                          >
+                            <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 sm:h-7 sm:w-7 text-muted-foreground hover:text-primary hover:bg-card/80"
+                            onClick={() => printAppointments([appt], onRefresh || onPatientsChanged)}
+                            title="Imprimir ficha"
+                            aria-label={`Imprimir ficha de ${appt.patients?.name || "paciente"}`}
+                          >
+                            <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 sm:h-7 sm:w-7 text-muted-foreground hover:text-destructive hover:bg-card/80"
+                            onClick={() => setDeleteTarget(appt)}
+                            title="Excluir agendamento"
+                            aria-label={`Excluir agendamento de ${appt.patients?.name || "paciente"}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </Button>
+                        </div>
+
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "text-[11px] font-medium px-2 py-0.5 bg-card/90",
+                            isPrinted
+                              ? "text-slot-printed-accent border-slot-printed-border"
+                              : "text-slot-pending-accent border-slot-pending-border"
+                          )}
+                        >
+                          {isPrinted ? "Impresso" : "Pendente"}
+                        </Badge>
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 sm:gap-3 mt-1.5 sm:mt-2.5">
-                      <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
+                    {/* Row 2: Time + PSF + SUS card */}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <div onClick={e => e.stopPropagation()}>
                         {editingTimeId === appt.id ? (
                           <Input
                             type="time"
                             value={editTimeValue}
                             onChange={e => setEditTimeValue(e.target.value)}
                             onBlur={saveTime}
-                            onKeyDown={e => e.key === "Enter" && saveTime()}
-                            className="w-20 h-6 text-[11px] p-1 border-[#E7E9EF] focus:border-primary"
+                            onKeyDown={handleTimeKeyDown}
+                            aria-label="Editar horário da consulta"
+                            className="w-24 h-7 text-xs px-1.5 border-border bg-card focus:border-primary tabular-nums font-mono"
                             autoFocus
                           />
                         ) : (
-                          <span
-                            className="text-[11px] text-on-surface-variant/70 cursor-pointer hover:text-primary flex items-center gap-1 font-bold"
+                          <button
+                            type="button"
+                            className="font-mono text-xs text-foreground/85 hover:text-primary flex items-center gap-1 tabular-nums -ml-1 px-1 py-0.5 rounded hover:bg-card/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             onClick={() => startEditTime(appt)}
-                            title="Clique para alterar"
+                            title="Alterar horário"
+                            aria-label={`Alterar horário de ${appt.schedule_time || defaultTime}`}
                           >
-                            <Clock className="w-3.5 h-3.5 opacity-60" />
+                            <Clock className="w-3 h-3 opacity-65" aria-hidden="true" />
                             {appt.schedule_time || defaultTime}
-                          </span>
+                          </button>
                         )}
                       </div>
 
-                      {appt.reason && (
-                        <span className="text-primary font-extrabold text-[10px] uppercase tracking-wider">
-                          {appt.reason}
+                      {appt.patients?.psf && (
+                        <span className="font-medium text-foreground/90">
+                          {appt.patients.psf}
                         </span>
                       )}
 
-                      <span
-                        className={cn(
-                          "px-2 py-0.5 text-[10px] font-bold rounded-full uppercase tracking-tighter shrink-0 flex items-center gap-1.5",
-                          isPrinted
-                            ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                            : "bg-amber-100 text-amber-900 border border-amber-300"
-                        )}
-                      >
-                        <span className={cn("w-1.5 h-1.5 rounded-full", isPrinted ? "bg-emerald-600" : "bg-amber-500")} />
-                        {isPrinted ? "Impresso" : "Pendente"}
-                      </span>
+                      {appt.patients?.sus_card && (
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          SUS {appt.patients.sus_card}
+                        </span>
+                      )}
                     </div>
-                  </div>
 
-                  <div className="flex flex-col justify-between items-end shrink-0 ml-2" onClick={e => e.stopPropagation()}>
-                    <div className={cn(
-                      "flex gap-1 transition-opacity duration-150",
-                      isMobile ? "opacity-100" : "opacity-0 group-hover:opacity-100"
-                    )}>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 w-7 text-on-surface-variant hover:text-primary hover:bg-slate-100 rounded-full"
-                        onClick={() => onOpenEditDialog(appt, variant)}
-                        title="Editar"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 w-7 text-on-surface-variant hover:text-on-secondary-container hover:bg-slate-100 rounded-full"
-                        onClick={() => printAppointments([appt], onRefresh || onPatientsChanged)}
-                        title="Imprimir"
-                      >
-                        <Printer className="w-3.5 h-3.5" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 w-7 text-destructive hover:bg-red-50 rounded-full"
-                        onClick={() => { if (window.confirm("Excluir agendamento?")) onRemove(appt.id); }}
-                        title="Excluir"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
+                    {/* Row 3: Reason + clinical flags */}
+                    {(appt.reason || appt.type === "RETORNO" || appt.patients?.is_pregnant || appt.patients?.risk_classification === "ALTO") && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        {appt.reason && (
+                          <span className="text-xs text-foreground/85 leading-snug mr-0.5">
+                            {appt.reason}
+                          </span>
+                        )}
+                        {appt.type === "RETORNO" && (
+                          <Badge variant="outline" className="text-[11px] px-1.5 py-0 h-5 font-medium bg-card/90 text-primary border-primary/30">
+                            Retorno
+                          </Badge>
+                        )}
+                        {appt.patients?.risk_classification === "ALTO" && (
+                          <Badge variant="destructive" className="text-[11px] px-1.5 py-0 h-5 font-medium">
+                            Alto risco
+                          </Badge>
+                        )}
+                        {appt.patients?.is_pregnant && (
+                          <Badge variant="outline" className="text-[11px] px-1.5 py-0 h-5 font-medium text-slot-overdue-accent bg-card/90 border-slot-overdue-border">
+                            Gestante
+                          </Badge>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
+                </Card>
               ) : (
-                /* Free Slot */
-                <div
+                /* Free Slot Card */
+                <button
+                  type="button"
                   onClick={() => onOpenNewDialog(slot, variant)}
-                  className="bg-white/50 border border-dashed border-outline-variant rounded-lg p-2 sm:p-3.5 flex items-center justify-between text-on-surface-variant/60 hover:border-primary hover:text-primary hover:bg-white transition-colors cursor-pointer group"
+                  className="w-full min-h-[44px] sm:min-h-0 text-left bg-card rounded-lg border border-border px-3.5 py-2.5 flex items-center justify-between text-muted-foreground hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors group"
                 >
                   <div className="flex items-center gap-3">
-                    <span className="text-xs font-bold opacity-45">{slotNum}</span>
-                    <span className="text-xs font-semibold italic">Livre</span>
+                    <span className="font-mono text-xs tabular-nums text-muted-foreground/75 w-5 text-right">{slotNum}</span>
+                    <span className="text-xs text-muted-foreground">Livre</span>
                   </div>
-                  <UserPlus className="w-4 h-4 text-primary/65 group-hover:text-primary group-hover:scale-110 transition-all shrink-0" />
-                </div>
+                  <span className="text-xs font-medium flex items-center gap-1 text-muted-foreground group-hover:text-primary transition-colors">
+                    <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Agendar</span>
+                  </span>
+                </button>
               )}
             </div>
           );
-        })}
+        })
+        )}
       </div>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(isOpen) => { if (!isOpen) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Excluir vaga {deleteTarget ? String(deleteTarget.slot).padStart(2, "0") : ""}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteTarget?.patients?.name
+                ? `O agendamento de ${deleteTarget.patients.name} será removido e a vaga ficará livre novamente.`
+                : "A vaga ficará livre novamente para outra paciente."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (deleteTarget) onRemove(deleteTarget.id);
+                setDeleteTarget(null);
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

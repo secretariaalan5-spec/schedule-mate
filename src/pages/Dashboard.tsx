@@ -13,13 +13,17 @@ const LoanManager = lazy(() => import("@/components/LoanManager"));
 const ImplanonManager = lazy(() => import("@/components/ImplanonManager"));
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 import { Calendar as CalendarUI } from "@/components/ui/calendar";
 import InviteLink from "@/components/InviteLink";
 import { supabase } from "@/integrations/supabase/client";
 import { 
   CalendarDays, 
   Users, 
-  ChevronLeft, 
+  ChevronLeft,
+  ChevronRight,
   Download, 
   Filter, 
   X, 
@@ -54,7 +58,7 @@ import { exportDayExcel } from "@/lib/exportUtils";
 import { useAuth } from "@/hooks/useAuth";
 import { formatValidLocalDate, isValidDate, parseValidLocalDate, toLocalDateKey } from "@/lib/dateUtils";
 
-type Tab = "dashboard" | "agenda" | "pacientes" | "unidades" | "implanon" | "emprestimos" | "menu";
+type Tab = "agenda" | "pacientes" | "unidades" | "implanon" | "emprestimos" | "menu";
 
 export default function Dashboard() {
   const sched = useScheduling();
@@ -165,16 +169,33 @@ export default function Dashboard() {
   const queryClient = useQueryClient();
 
   // Agenda filters
+  const [agendaSearch, setAgendaSearch] = useState("");
   const [filterPsf, setFilterPsf] = useState<string>("all");
   const [filterType, setFilterType] = useState<string>("all");
   const [filterPrinted, setFilterPrinted] = useState<string>("all");
 
   // Reset filters when date changes
   useEffect(() => {
+    setAgendaSearch("");
     setFilterPsf("all");
     setFilterType("all");
     setFilterPrinted("all");
   }, [sched.selectedDate]);
+
+  const todayKey = toLocalDateKey(new Date()) ?? "";
+  const isToday = sched.selectedDate === todayKey;
+
+  const shiftSelectedDay = (deltaDays: number) => {
+    const d = parseValidLocalDate(sched.selectedDate);
+    if (!d) return;
+    d.setDate(d.getDate() + deltaDays);
+    const key = toLocalDateKey(d);
+    if (key) sched.setSelectedDate(key);
+  };
+
+  const handleToday = () => {
+    if (todayKey) sched.setSelectedDate(todayKey);
+  };
 
   // Mobile horizontal scroll date picker memo
   const mobileDays = useMemo(() => {
@@ -293,17 +314,26 @@ export default function Dashboard() {
 
   // Apply filters
   const filteredAppointments = useMemo(() => {
+    const q = agendaSearch.trim().toLowerCase();
     return sched.appointments.filter(a => {
       if (filterPsf !== "all" && a.patients?.psf !== filterPsf) return false;
       if (filterType !== "all" && a.type !== filterType) return false;
       if (filterPrinted === "printed" && !a.printed) return false;
       if (filterPrinted === "not_printed" && a.printed) return false;
+      if (q) {
+        const nameMatch = (a.patients?.name || "").toLowerCase().includes(q);
+        const susMatch = (a.patients?.sus_card || "").toLowerCase().includes(q);
+        const psfMatch = (a.patients?.psf || "").toLowerCase().includes(q);
+        const reasonMatch = (a.reason || "").toLowerCase().includes(q);
+        if (!nameMatch && !susMatch && !psfMatch && !reasonMatch) return false;
+      }
       return true;
     });
-  }, [sched.appointments, filterPsf, filterType, filterPrinted]);
+  }, [sched.appointments, agendaSearch, filterPsf, filterType, filterPrinted]);
 
-  const hasActiveFilters = filterPsf !== "all" || filterType !== "all" || filterPrinted !== "all";
+  const hasActiveFilters = agendaSearch.trim().length > 0 || filterPsf !== "all" || filterType !== "all" || filterPrinted !== "all";
   const clearFilters = () => {
+    setAgendaSearch("");
     setFilterPsf("all");
     setFilterType("all");
     setFilterPrinted("all");
@@ -318,8 +348,6 @@ export default function Dashboard() {
 
   const getHeaderTitle = () => {
     switch (tab) {
-      case "dashboard":
-        return "Dashboard";
       case "agenda":
         return sched.selectedDate ? formatDateFull(sched.selectedDate) : "Selecione uma data";
       case "pacientes":
@@ -331,7 +359,7 @@ export default function Dashboard() {
       case "implanon":
         return "Implanon";
       default:
-        return "Dashboard";
+        return "Agenda";
     }
   };
 
@@ -345,78 +373,166 @@ export default function Dashboard() {
         
         {/* Mobile Top App Bar */}
         {isMobile && (
-          <header className="h-12 w-full bg-[#0369a1] flex justify-between items-center px-3 shrink-0 z-30">
+          <header className="h-12 w-full bg-card border-b border-border flex justify-between items-center px-3 shrink-0 z-30">
             <div className="flex items-center gap-2">
-              <img src="/logo.png" width={24} height={24} loading="lazy" decoding="async" className="w-6 h-6 object-contain bg-white rounded-full p-0.5" alt="Logo Saúde da Mulher" />
-              <h1 className="text-[13px] font-bold text-white uppercase tracking-wide">Saúde da Mulher</h1>
+              <img src="/logo.png" width={24} height={24} loading="lazy" decoding="async" className="w-6 h-6 object-contain" alt="Logo Saúde da Mulher" />
+              <h1 className="text-sm font-semibold text-foreground">Saúde da Mulher</h1>
             </div>
-            <button
+            <Button
+              variant="outline"
+              size="sm"
               onClick={handleExport}
-              className="bg-white/15 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 active:opacity-80"
+              className="h-7 px-2.5 text-xs gap-1.5"
             >
               <Download className="w-3.5 h-3.5" />
               Exportar
-            </button>
+            </Button>
           </header>
         )}
 
         {/* Desktop Header */}
         {!isMobile && (
           tab === "agenda" ? (
-            <header className="h-16 w-full flex justify-between items-center px-6 bg-white border-b border-outline-variant shadow-sm sticky top-0 z-40 shrink-0">
-              <div className="flex flex-col">
-                <span className="text-label-bold uppercase text-on-surface-variant opacity-60">Agenda Selecionada</span>
-                <h2 className="text-headline-md font-headline-md font-bold text-primary capitalize">
+            <header className="h-16 w-full flex justify-between items-center gap-3 px-6 bg-card border-b border-border sticky top-0 z-40 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center border border-border rounded-md bg-card shrink-0">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-7 rounded-none rounded-l-md"
+                    onClick={() => shiftSelectedDay(-1)}
+                    title="Dia anterior"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 px-2.5 text-xs font-medium rounded-none border-x border-border"
+                    onClick={handleToday}
+                    disabled={isToday}
+                  >
+                    Hoje
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-7 rounded-none rounded-r-md"
+                    onClick={() => shiftSelectedDay(1)}
+                    title="Próximo dia"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </div>
+                <h2 className="text-base lg:text-lg font-semibold text-foreground leading-tight truncate">
                   {sched.selectedDate ? formatDateFull(sched.selectedDate) : "Selecione uma data"}
                 </h2>
               </div>
               
-              <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2 shrink-0">
                 {!!sched.selectedDate && (
-                  <div className="flex bg-surface-container-low rounded-lg p-1 mr-4 border border-outline-variant/50">
-                    <select
-                      value={filterPsf}
-                      onChange={(e) => setFilterPsf(e.target.value)}
-                      className="bg-transparent border-none text-[12px] font-bold text-on-surface-variant focus:ring-0 cursor-pointer py-1 px-2"
-                    >
-                      <option value="all">Todos PSF</option>
-                      {psfOptions.map((p) => (
-                        <option key={p} value={p}>{p}</option>
-                      ))}
-                    </select>
-                    <select
-                      value={filterType}
-                      onChange={(e) => setFilterType(e.target.value)}
-                      className="bg-transparent border-none text-[12px] font-bold text-on-surface-variant focus:ring-0 cursor-pointer py-1 px-2 border-l border-outline-variant/40"
-                    >
-                      <option value="all">Todos tipos</option>
-                      <option value="NORMAL">Normal</option>
-                      <option value="RETORNO">Retorno</option>
-                    </select>
-                    <select
-                      value={filterPrinted}
-                      onChange={(e) => setFilterPrinted(e.target.value)}
-                      className="bg-transparent border-none text-[12px] font-bold text-on-surface-variant focus:ring-0 cursor-pointer py-1 px-2 border-l border-outline-variant/40"
-                    >
-                      <option value="all">Todos status</option>
-                      <option value="printed">Impressos</option>
-                      <option value="not_printed">Pendentes</option>
-                    </select>
-                  </div>
+                  <>
+                    <div className="relative w-44 xl:w-52">
+                      <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Input
+                        value={agendaSearch}
+                        onChange={(e) => setAgendaSearch(e.target.value)}
+                        placeholder="Buscar no dia..."
+                        className="h-8 pl-8 pr-7 text-xs bg-card"
+                      />
+                      {agendaSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setAgendaSearch("")}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                          aria-label="Limpar busca"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center bg-muted/60 rounded-lg p-0.5 border border-border">
+                      <Select value={filterPsf} onValueChange={setFilterPsf}>
+                        <SelectTrigger
+                          aria-label="Filtrar por PSF"
+                          className="h-7 text-xs w-[118px] border-0 bg-transparent shadow-none font-medium text-foreground focus:ring-0 focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <SelectValue placeholder="Todos PSF" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Todos PSF</SelectItem>
+                          {psfOptions.map((p) => (
+                            <SelectItem key={p} value={p}>{p}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+
+                      <div className="h-4 w-px bg-border" />
+
+                      <Select value={filterType} onValueChange={setFilterType}>
+                        <SelectTrigger
+                          aria-label="Filtrar por tipo de consulta"
+                          className="h-7 text-xs w-[110px] border-0 bg-transparent shadow-none font-medium text-foreground focus:ring-0 focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <SelectValue placeholder="Todos tipos" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Todos tipos</SelectItem>
+                          <SelectItem value="NORMAL">Normal</SelectItem>
+                          <SelectItem value="RETORNO">Retorno</SelectItem>
+                        </SelectContent>
+                      </Select>
+
+                      <div className="h-4 w-px bg-border" />
+
+                      <Select value={filterPrinted} onValueChange={setFilterPrinted}>
+                        <SelectTrigger
+                          aria-label="Filtrar por status de impressão"
+                          className="h-7 text-xs w-[112px] border-0 bg-transparent shadow-none font-medium text-foreground focus:ring-0 focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <SelectValue placeholder="Todos status" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Todos status</SelectItem>
+                          <SelectItem value="printed">Impressos</SelectItem>
+                          <SelectItem value="not_printed">Pendentes</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {hasActiveFilters && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={clearFilters}
+                        className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground gap-1"
+                        title="Limpar filtros"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        Limpar
+                      </Button>
+                    )}
+                  </>
                 )}
 
-                <button
+                <Button
+                  size="sm"
                   onClick={handleExport}
-                  className="flex items-center gap-2 px-4 py-2 bg-white border border-outline rounded-lg text-body-md font-bold text-on-surface-variant hover:bg-surface-container-low transition-colors active:scale-95 shrink-0"
+                  className="gap-2 font-medium shrink-0"
                 >
                   <Download className="w-4 h-4" />
                   Exportar Dados
-                </button>
+                </Button>
               </div>
             </header>
           ) : (
-            <header className="flex justify-between items-center h-16 w-full px-6 border-b border-outline-variant bg-white sticky top-0 z-40 shrink-0 shadow-sm">
-              <h2 className="text-headline-md font-headline-md font-bold text-primary">
+            <header className="flex justify-between items-center h-16 w-full px-6 border-b border-border bg-card sticky top-0 z-40 shrink-0">
+              <h2 className="text-lg font-semibold text-foreground">
                 {getHeaderTitle()}
               </h2>
               
@@ -426,59 +542,36 @@ export default function Dashboard() {
           )
         )}
 
-        {/* Dashboard tab */}
-        {tab === "dashboard" && (
-          <div className="flex-1 overflow-auto p-6 space-y-6 pb-24 md:pb-6">
-            <div>
-              <h3 className="text-xl font-bold" style={{ color: "#161d1f" }}>Painel Geral</h3>
-              <p className="text-sm text-on-surface-variant">Resumo operacional e estatísticas do Saúde da Mulher Portal Clínico.</p>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              {[
-                { label: "Atendimentos Hoje", value: totalOccupied, Icon: CalendarDays, color: "#871e47" },
-                { label: "Total Pacientes", value: 128, Icon: Users, color: "#4a88de" },
-                { label: "Unidades de Saúde", value: 4, Icon: Building, color: "#34a47c" },
-                { label: "Equipamentos Emprestados", value: 8, Icon: HandCoins, color: "#e8a030" },
-              ].map(({ label, value, Icon, color }) => (
-                <div key={label} className="bg-white p-5 rounded-xl border border-outline-variant shadow-sm flex items-center gap-4">
-                  <div className="w-11 h-11 rounded-xl flex items-center justify-center" style={{ background: `${color}18`, color }}>
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#887176" }}>{label}</p>
-                    <p className="text-2xl font-black" style={{ color: "#161d1f" }}>{value}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-white p-5 rounded-xl border border-outline-variant shadow-sm">
-                <h3 className="text-[12px] font-bold uppercase tracking-wide mb-4" style={{ color: "#554246" }}>Ações Rápidas</h3>
-                <div className="grid grid-cols-2 gap-3">
-                  <button onClick={() => setTab("agenda")} className="h-11 rounded-lg text-white font-bold text-sm transition-all active:scale-95" style={{ background: "#6c0029" }}>Visualizar Agenda</button>
-                  <button onClick={() => setTab("pacientes")} className="h-11 rounded-lg border font-bold text-sm transition-all active:scale-95 hover:bg-[#e8eff1]" style={{ borderColor: "#ddbfc3", color: "#554246" }}>Gerenciar Pacientes</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* Agenda tab */}
         {tab === "agenda" && (
           isMobile ? (
             /* MOBILE AGENDA VIEW — Scrollable single page */
-            <div className="flex-1 min-h-0 overflow-y-auto w-full max-w-full overflow-x-hidden box-border p-3 space-y-3 pb-28 bg-slate-50/50 [-webkit-overflow-scrolling:touch]">
-              {/* Header Section */}
+            <div className="flex-1 min-h-0 overflow-y-auto w-full max-w-full overflow-x-hidden box-border p-3 space-y-3 pb-28 bg-background [-webkit-overflow-scrolling:touch]">
               {/* Horizontal Scrollable Date Picker */}
               <div className="w-full max-w-full overflow-hidden">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm capitalize font-bold text-on-surface">{currentMonthLabel}</span>
-                  <div className="flex gap-1.5">
-                    <button onClick={handlePrevWeek} className="p-1 rounded-full border border-outline-variant bg-white active:opacity-70">
-                      <ChevronLeft className="w-4 h-4 text-on-surface" />
+                  <span className="text-sm capitalize font-semibold text-foreground">{currentMonthLabel}</span>
+                  <div className="flex items-center gap-1.5">
+                    {!isToday && (
+                      <Button variant="outline" size="sm" onClick={handleToday} className="h-9 px-2.5 text-xs font-medium">
+                        Hoje
+                      </Button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handlePrevWeek}
+                      className="h-9 w-9 flex items-center justify-center rounded-lg border border-border bg-card text-foreground active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label="Semana anterior"
+                    >
+                      <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                     </button>
-                    <button onClick={handleNextWeek} className="p-1 rounded-full border border-outline-variant bg-white active:opacity-70">
-                      <ChevronLeft className="w-4 h-4 text-on-surface rotate-180" />
+                    <button
+                      type="button"
+                      onClick={handleNextWeek}
+                      className="h-9 w-9 flex items-center justify-center rounded-lg border border-border bg-card text-foreground active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label="Próxima semana"
+                    >
+                      <ChevronLeft className="w-4 h-4 rotate-180" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -486,75 +579,116 @@ export default function Dashboard() {
                   {mobileDays.map((day) => {
                     const isSelected = day.dateStr === sched.selectedDate;
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={day.dateStr}
+                        aria-pressed={isSelected}
+                        aria-label={`${day.dayLabel}, dia ${day.dayNum}`}
                         onClick={() => sched.setSelectedDate(day.dateStr)}
                         className={cn(
-                          "flex-shrink-0 flex flex-col items-center justify-center w-11 h-14 rounded-xl border cursor-pointer",
+                          "flex-shrink-0 flex flex-col items-center justify-center w-12 h-14 rounded-lg border cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           isSelected
-                            ? "bg-primary text-white border-primary font-bold"
+                            ? "bg-primary text-primary-foreground border-primary font-semibold"
                             : day.isOccupied
-                              ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold"
-                              : "bg-white border-slate-200 text-slate-600"
+                              ? "bg-slot-printed-bg border-slot-printed-border text-slot-printed-accent font-semibold"
+                              : "bg-card border-border text-muted-foreground"
                         )}
                       >
-                        <span className={cn("text-[9px] font-bold tracking-wider", isSelected ? "text-white" : "text-slate-500")}>
+                        <span className={cn("text-[11px] font-medium", isSelected ? "text-primary-foreground/90" : "text-muted-foreground")}>
                           {day.dayLabel}
                         </span>
-                        <span className="text-sm font-black mt-0.5">{day.dayNum}</span>
-                      </div>
+                        <span className="text-sm font-semibold tabular-nums mt-0.5">{day.dayNum}</span>
+                      </button>
                     );
                   })}
                 </div>
               </div>
 
               {/* Compact occupancy summary */}
-              <div className="bg-white rounded-xl border border-slate-200 p-3 w-full max-w-full box-border">
-                <div className="flex items-baseline justify-between mb-2">
-                  <span className="text-xs font-bold text-on-surface-variant uppercase truncate">
+              <Card className="p-3.5 border-border shadow-none w-full max-w-full box-border">
+                <div className="flex items-baseline justify-between gap-2 mb-2">
+                  <span className="text-xs font-semibold text-foreground truncate">
                     {sched.selectedDate ? formatDateFull(sched.selectedDate) : "Selecione uma data"}
                   </span>
-                  <span className="text-xs font-black text-primary shrink-0 ml-2">
+                  <span className="text-xs font-semibold text-primary tabular-nums shrink-0">
                     {totalOccupied}/{totalSlots || 32}
                   </span>
                 </div>
-                <div className="w-full bg-surface-container rounded-full h-1.5 overflow-hidden">
-                  <div
-                    className="bg-primary h-full rounded-full"
-                    style={{ width: `${Math.min(100, Math.round((totalOccupied / (totalSlots || 32)) * 100))}%` }}
-                  />
+                <Progress
+                  value={Math.min(100, Math.round((totalOccupied / (totalSlots || 32)) * 100))}
+                  className="h-1.5"
+                />
+                <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                  <span>
+                    Manhã: {morningTotal - morningOccupied} livres · Tarde: {afternoonTotal - afternoonOccupied} livres
+                  </span>
                 </div>
-                <p className="mt-2 text-[10px] font-bold text-on-surface-variant">
-                  Manhã: {morningTotal - morningOccupied} livres · Tarde: {afternoonTotal - afternoonOccupied} livres
-                </p>
-              </div>
+              </Card>
 
               {/* Segmented Control for Turnos */}
-              <div className="flex bg-surface-container-low p-1 rounded-xl">
+              <div
+                role="tablist"
+                aria-label="Selecionar turno"
+                className="flex bg-muted p-1 rounded-lg border border-border"
+              >
                 <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mobileShift === "morning"}
                   onClick={() => setMobileShift("morning")}
                   className={cn(
-                    "flex-1 py-1.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5",
+                    "flex-1 h-10 rounded-md font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     mobileShift === "morning"
-                      ? "bg-white text-primary"
-                      : "text-on-surface-variant"
+                      ? "bg-card text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
                   )}
                 >
-                  <Sun className="w-3.5 h-3.5" />
-                  MANHÃ
+                  <Sun className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Manhã</span>
+                  <span className="font-mono text-[11px] tabular-nums opacity-75">
+                    {morningOccupied}/{morningTotal}
+                  </span>
                 </button>
                 <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mobileShift === "afternoon"}
                   onClick={() => setMobileShift("afternoon")}
                   className={cn(
-                    "flex-1 py-1.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5",
+                    "flex-1 h-10 rounded-md font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     mobileShift === "afternoon"
-                      ? "bg-white text-primary"
-                      : "text-on-surface-variant"
-                )}
+                      ? "bg-card text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
                 >
-                  <Moon className="w-3.5 h-3.5" />
-                  TARDE
+                  <Moon className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Tarde</span>
+                  <span className="font-mono text-[11px] tabular-nums opacity-75">
+                    {afternoonOccupied}/{afternoonTotal}
+                  </span>
                 </button>
+              </div>
+
+              {/* Mobile search */}
+              <div className="relative">
+                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                <Input
+                  value={agendaSearch}
+                  onChange={(e) => setAgendaSearch(e.target.value)}
+                  placeholder="Buscar paciente no dia..."
+                  aria-label="Buscar paciente no dia"
+                  className="h-10 pl-9 pr-9 text-sm bg-card"
+                />
+                {agendaSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setAgendaSearch("")}
+                    className="absolute right-0 top-0 h-10 w-10 flex items-center justify-center text-muted-foreground hover:text-foreground"
+                    aria-label="Limpar busca"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
               </div>
 
               {/* Turn Content List */}
@@ -576,93 +710,110 @@ export default function Dashboard() {
                     onUpdateAppointment={sched.updateAppointment}
                     onOpenNewDialog={openNewDialog}
                     onOpenEditDialog={openEditDialog}
+                    isLoading={sched.loading}
+                    isError={sched.isError}
+                    isFiltered={hasActiveFilters}
+                    onClearFilters={clearFilters}
                   />
                 </div>
               ))}
             </div>
           ) : (
             /* DESKTOP AGENDA VIEW — Side by Side */
-            <div className="flex flex-1 overflow-hidden p-margin-md gap-margin-md bg-[#F7FAFC]">
+            <div className="flex flex-1 overflow-hidden p-4 gap-4 bg-background">
               {/* LEFT: Calendar + Resumo */}
-              <section className="flex-shrink-0 flex flex-col gap-6 overflow-y-auto no-scrollbar" style={{ width: "288px" }}>
+              <section className="flex-shrink-0 flex flex-col gap-4 overflow-y-auto no-scrollbar" style={{ width: "280px" }}>
                 
                 {/* CALENDAR CARD */}
-                <article className="bg-white rounded-xl border border-outline-variant shadow-sm p-6">
-                  <ErrorBoundary>
-                    <CalendarUI
-                      mode="single"
-                      selected={calendarDate}
-                      onSelect={handleCalendarSelect}
-                      locale={ptBR}
-                      modifiers={{
-                        occLow: occupancyModifiers.low,
-                        occMedium: occupancyModifiers.medium,
-                        occHigh: occupancyModifiers.high,
-                        occFull: occupancyModifiers.full,
-                      }}
-                      modifiersClassNames={{
-                        occLow: "occLow",
-                        occMedium: "occMedium",
-                        occHigh: "occHigh",
-                        occFull: "occFull",
-                      }}
-                      className="w-full p-0"
-                    />
-                  </ErrorBoundary>
+                <Card className="border-border shadow-none">
+                  <CardContent className="p-4">
+                    <ErrorBoundary>
+                      <CalendarUI
+                        mode="single"
+                        selected={calendarDate}
+                        onSelect={handleCalendarSelect}
+                        locale={ptBR}
+                        modifiers={{
+                          occLow: occupancyModifiers.low,
+                          occMedium: occupancyModifiers.medium,
+                          occHigh: occupancyModifiers.high,
+                          occFull: occupancyModifiers.full,
+                        }}
+                        modifiersClassNames={{
+                          occLow: "occLow",
+                          occMedium: "occMedium",
+                          occHigh: "occHigh",
+                          occFull: "occFull",
+                        }}
+                        className="w-full p-0"
+                      />
+                    </ErrorBoundary>
 
-                  {/* Legend */}
-                  <div className="mt-6 pt-5 border-t border-outline-variant flex flex-wrap gap-2 justify-between">
-                    {[
-                      { color: "bg-secondary-fixed", label: "Baixa" },
-                      { color: "bg-yellow-400", label: "Média" },
-                      { color: "bg-orange-400", label: "Alta" },
-                      { color: "bg-primary", label: "Lotado" },
-                    ].map(({ color, label }) => (
-                      <div key={label} className="flex items-center gap-1">
-                        <div className={cn("w-2 h-2 rounded-full", color)}></div>
-                        <span className="text-[9px] font-bold text-on-surface-variant">{label}</span>
-                      </div>
-                    ))}
-                  </div>
-                </article>
+                    {/* Legend */}
+                    <div className="mt-4 pt-3 border-t border-border flex flex-wrap gap-2 justify-between">
+                      {[
+                        { color: "bg-slot-printed-accent", label: "Baixa" },
+                        { color: "bg-slot-pending-accent", label: "Média" },
+                        { color: "bg-slot-overdue-accent", label: "Alta" },
+                        { color: "bg-primary", label: "Lotado" },
+                      ].map(({ color, label }) => (
+                        <div key={label} className="flex items-center gap-1.5">
+                          <span aria-hidden="true" className={cn("w-2 h-2 rounded-full", color)} />
+                          <span className="text-xs text-muted-foreground">{label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
 
                 {/* OCCUPATION SUMMARY CARD */}
-                <article className="bg-white rounded-xl border border-outline-variant shadow-sm p-6">
-                  <h3 className="text-label-bold uppercase text-on-surface-variant opacity-60 mb-4">Resumo do Dia</h3>
-                  <div className="p-4 rounded-lg bg-primary/5 mb-6">
-                    <p className="text-body-sm font-bold text-primary mb-1">Status de Ocupação</p>
-                    <div className="flex items-baseline gap-1 mb-2">
-                      <span className="text-2xl font-extrabold text-primary">{totalOccupied}</span>
-                      <span className="text-body-sm font-bold text-on-surface-variant">/ {totalSlots || 32}</span>
+                <Card className="border-border shadow-none">
+                  <CardContent className="p-4 space-y-3">
+                    <div className="flex items-baseline justify-between">
+                      <h3 className="text-xs font-semibold text-foreground">Resumo do dia</h3>
+                      <span className="text-xs font-semibold tabular-nums text-muted-foreground">
+                        {Math.round((totalOccupied / (totalSlots || 32)) * 100)}%
+                      </span>
                     </div>
-                    <div className="w-full h-2 bg-primary/10 rounded-full overflow-hidden mb-1">
-                      <div
-                        className="h-full bg-primary rounded-full transition-all duration-300"
-                        style={{ width: `${Math.min(100, Math.round((totalOccupied / (totalSlots || 32)) * 100))}%` }}
-                      ></div>
+                    <div className="space-y-2">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-2xl font-bold tabular-nums text-foreground">{totalOccupied}</span>
+                        <span className="text-xs text-muted-foreground">de {totalSlots || 32} vagas ocupadas</span>
+                      </div>
+                      <Progress
+                        value={Math.min(100, Math.round((totalOccupied / (totalSlots || 32)) * 100))}
+                        className="h-1.5"
+                      />
                     </div>
-                    <p className="text-right text-[10px] font-bold text-primary">
-                      {Math.round((totalOccupied / (totalSlots || 32)) * 100)}%
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="p-3 bg-secondary/5 border border-secondary/10 rounded-lg text-center">
-                      <span className="text-[10px] font-bold uppercase text-secondary">Manhã</span>
-                      <p className="text-2xl font-extrabold text-secondary">{morningOccupied}</p>
-                      <span className="text-[9px] text-on-surface-variant">{morningTotal - morningOccupied} livres</span>
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-border text-xs">
+                      <div>
+                        <span className="text-muted-foreground block">Manhã</span>
+                        <span className="font-semibold tabular-nums text-foreground">{morningOccupied}/{morningTotal}</span>
+                        <span className="text-[11px] text-muted-foreground ml-1">({morningTotal - morningOccupied} livres)</span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground block">Tarde</span>
+                        <span className="font-semibold tabular-nums text-foreground">{afternoonOccupied}/{afternoonTotal}</span>
+                        <span className="text-[11px] text-muted-foreground ml-1">({afternoonTotal - afternoonOccupied} livres)</span>
+                      </div>
                     </div>
-                    <div className="p-3 bg-tertiary/5 border border-tertiary/10 rounded-lg text-center">
-                      <span className="text-[10px] font-bold uppercase text-tertiary">Tarde</span>
-                      <p className="text-2xl font-extrabold text-tertiary">{afternoonOccupied}</p>
-                      <span className="text-[9px] text-on-surface-variant">{afternoonTotal - afternoonOccupied} livres</span>
-                    </div>
-                  </div>
-                </article>
+                    {totalOccupied > 0 && (
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-border text-xs tabular-nums">
+                        <span className="text-slot-printed-accent font-medium">
+                          {sched.appointments.filter((a) => a.printed).length} impressas
+                        </span>
+                        <span className="text-slot-pending-accent font-medium">
+                          {sched.appointments.filter((a) => !a.printed).length} pendentes
+                        </span>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
               </section>
 
               {/* RIGHT: Slot panels side-by-side */}
               <section className="flex-1 flex flex-col overflow-hidden gap-4">
-                <div className="flex-1 flex overflow-hidden gap-6">
+                <div className="flex-1 flex overflow-hidden gap-4 xl:gap-5">
                   {shifts.map(shift => (
                     <article key={shift.id} className="flex-1 flex flex-col bg-transparent overflow-hidden">
                     <SlotPanel
@@ -681,6 +832,10 @@ export default function Dashboard() {
                         onUpdateAppointment={sched.updateAppointment}
                         onOpenNewDialog={openNewDialog}
                         onOpenEditDialog={openEditDialog}
+                        isLoading={sched.loading}
+                        isError={sched.isError}
+                        isFiltered={hasActiveFilters}
+                        onClearFilters={clearFilters}
                       />
                     </article>
                   ))}
@@ -692,9 +847,9 @@ export default function Dashboard() {
 
         {/* Patients tab */}
         {tab === "pacientes" && (
-          <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden p-3 md:p-6 pb-28 md:pb-6 [-webkit-overflow-scrolling:touch]">
-            <div className="md:h-full bg-white rounded-xl border border-outline-variant shadow-sm overflow-visible md:overflow-hidden">
-              <Suspense fallback={<div className="flex items-center justify-center h-full"><div className="animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: "#871e47" }}></div></div>}>
+          <div className="flex-1 min-h-0 overflow-hidden p-2.5 sm:p-4 md:p-5 pb-20 md:pb-5 flex flex-col">
+            <div className="flex-1 min-h-0 w-full bg-card rounded-xl border border-border shadow-sm overflow-hidden flex flex-col">
+              <Suspense fallback={<div className="flex items-center justify-center h-full"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>}>
                 <PatientManager onGetHistory={sched.getPatientHistory} />
               </Suspense>
             </div>
@@ -703,9 +858,9 @@ export default function Dashboard() {
 
         {/* Health Units tab */}
         {tab === "unidades" && (
-          <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden p-3 md:p-6 pb-28 md:pb-6 [-webkit-overflow-scrolling:touch]">
-            <div className="md:h-full bg-white rounded-xl border border-outline-variant shadow-sm overflow-visible md:overflow-hidden">
-              <Suspense fallback={<div className="flex items-center justify-center h-full"><div className="animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: "#871e47" }}></div></div>}>
+          <div className="flex-1 min-h-0 overflow-hidden p-2.5 sm:p-4 md:p-5 pb-20 md:pb-5 flex flex-col">
+            <div className="flex-1 min-h-0 w-full bg-card rounded-xl border border-border shadow-sm overflow-hidden flex flex-col">
+              <Suspense fallback={<div className="flex items-center justify-center h-full"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>}>
                 <HealthUnitsManager />
               </Suspense>
             </div>
@@ -714,9 +869,9 @@ export default function Dashboard() {
 
         {/* Implanon tab */}
         {tab === "implanon" && (
-          <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden p-3 md:p-6 pb-28 md:pb-6 [-webkit-overflow-scrolling:touch]">
-            <div className="md:h-full bg-white rounded-xl border border-outline-variant shadow-sm overflow-visible md:overflow-hidden">
-              <Suspense fallback={<div className="flex items-center justify-center h-full"><div className="animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: "#871e47" }}></div></div>}>
+          <div className="flex-1 min-h-0 overflow-hidden p-2.5 sm:p-4 md:p-5 pb-20 md:pb-5 flex flex-col">
+            <div className="flex-1 min-h-0 w-full bg-card rounded-xl border border-border shadow-sm overflow-hidden flex flex-col">
+              <Suspense fallback={<div className="flex items-center justify-center h-full"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>}>
                 <ImplanonManager />
               </Suspense>
             </div>
@@ -725,9 +880,9 @@ export default function Dashboard() {
 
         {/* Loans tab */}
         {tab === "emprestimos" && (
-          <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden p-3 md:p-6 pb-28 md:pb-6 [-webkit-overflow-scrolling:touch]">
-            <div className="md:h-full bg-white rounded-xl border border-outline-variant shadow-sm overflow-visible md:overflow-hidden">
-              <Suspense fallback={<div className="flex items-center justify-center h-full"><div className="animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: "#871e47" }}></div></div>}>
+          <div className="flex-1 min-h-0 overflow-hidden p-2.5 sm:p-4 md:p-5 pb-20 md:pb-5 flex flex-col">
+            <div className="flex-1 min-h-0 w-full bg-card rounded-xl border border-border shadow-sm overflow-hidden flex flex-col">
+              <Suspense fallback={<div className="flex items-center justify-center h-full"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>}>
                 <LoanManager />
               </Suspense>
             </div>
@@ -736,16 +891,16 @@ export default function Dashboard() {
 
         {/* MOBILE MENU TAB */}
         {tab === "menu" && isMobile && (
-          <div className="flex-1 overflow-auto p-4 space-y-4 bg-slate-50/70 pb-28">
+          <div className="flex-1 overflow-auto p-4 space-y-4 bg-background pb-28">
             {/* User Profile Card */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#0369a1] to-[#0284c7] text-white flex items-center justify-center font-black text-base shadow-sm shrink-0">
-                {profileName ? profileName.substring(0, 2).toUpperCase() : <User className="w-6 h-6" />}
+            <div className="bg-card rounded-xl border border-border p-4 flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-semibold text-sm shrink-0">
+                {profileName ? profileName.substring(0, 2).toUpperCase() : <User className="w-5 h-5" />}
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="font-bold text-base text-slate-800 truncate">{profileName || "Administradora"}</h3>
-                <p className="text-xs text-slate-500 truncate">{user?.email}</p>
-                <span className="inline-block text-[10px] font-extrabold uppercase px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200/60 rounded-full mt-1">
+                <h3 className="font-semibold text-sm text-foreground truncate">{profileName || "Administradora"}</h3>
+                <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
+                <span className="inline-block text-[11px] font-medium px-2 py-0.5 bg-slot-printed-bg text-slot-printed-accent border border-slot-printed-border rounded-md mt-1">
                   Equipe Portal Clínico
                 </span>
               </div>
@@ -753,85 +908,76 @@ export default function Dashboard() {
 
             {/* Team & Access Management Section */}
             <div>
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 px-1 mb-2">Equipe & Acessos</p>
-              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden divide-y divide-slate-100">
+              <p className="text-xs font-medium text-muted-foreground px-1 mb-2">Equipe e acessos</p>
+              <div className="bg-card rounded-xl border border-border overflow-hidden divide-y divide-border">
                 <button
+                  type="button"
                   onClick={() => setTeamOpen(true)}
-                  className="w-full text-left p-4 hover:bg-sky-50/50 active:bg-sky-50 transition-colors flex items-center justify-between font-bold text-sm text-slate-800"
+                  className="w-full text-left p-3.5 hover:bg-muted/50 active:bg-muted transition-colors flex items-center justify-between font-medium text-sm text-foreground"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#0369a1] flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
                       <Users className="w-4 h-4" />
                     </div>
-                    <span>Gerenciar Equipe & Convites</span>
+                    <span>Gerenciar equipe e convites</span>
                   </div>
                   <div className="flex items-center gap-2">
                     {pendingTeamCount > 0 ? (
-                      <span className="bg-red-500 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full animate-pulse">
+                      <span className="bg-destructive text-destructive-foreground text-[11px] font-medium px-2 py-0.5 rounded-full tabular-nums">
                         {pendingTeamCount} pendente{pendingTeamCount > 1 ? "s" : ""}
                       </span>
                     ) : (
-                      <ChevronLeft className="w-4 h-4 rotate-180 text-slate-400" />
+                      <ChevronLeft className="w-4 h-4 rotate-180 text-muted-foreground" />
                     )}
                   </div>
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => setTab("unidades")}
-                  className="w-full text-left p-4 hover:bg-sky-50/50 active:bg-sky-50 transition-colors flex items-center justify-between font-bold text-sm text-slate-800"
+                  className="w-full text-left p-3.5 hover:bg-muted/50 active:bg-muted transition-colors flex items-center justify-between font-medium text-sm text-foreground"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-lg bg-slot-printed-bg text-slot-printed-accent flex items-center justify-center">
                       <Building className="w-4 h-4" />
                     </div>
                     <span>Unidades de Saúde (PSF/UBS)</span>
                   </div>
-                  <ChevronLeft className="w-4 h-4 rotate-180 text-slate-400" />
+                  <ChevronLeft className="w-4 h-4 rotate-180 text-muted-foreground" />
                 </button>
               </div>
             </div>
 
             {/* Clinical Services Section */}
             <div>
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 px-1 mb-2">Serviços Clínicos</p>
-              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden divide-y divide-slate-100">
+              <p className="text-xs font-medium text-muted-foreground px-1 mb-2">Serviços clínicos</p>
+              <div className="bg-card rounded-xl border border-border overflow-hidden divide-y divide-border">
                 <button
+                  type="button"
                   onClick={() => setTab("emprestimos")}
-                  className="w-full text-left p-4 hover:bg-slate-50 active:bg-slate-100 transition-colors flex items-center justify-between font-bold text-sm text-slate-800"
+                  className="w-full text-left p-3.5 hover:bg-muted/50 active:bg-muted transition-colors flex items-center justify-between font-medium text-sm text-foreground"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-lg bg-slot-pending-bg text-slot-pending-accent flex items-center justify-center">
                       <HandCoins className="w-4 h-4" />
                     </div>
-                    <span>Controle de Empréstimos</span>
+                    <span>Controle de empréstimos</span>
                   </div>
-                  <ChevronLeft className="w-4 h-4 rotate-180 text-slate-400" />
+                  <ChevronLeft className="w-4 h-4 rotate-180 text-muted-foreground" />
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => setTab("implanon")}
-                  className="w-full text-left p-4 hover:bg-slate-50 active:bg-slate-100 transition-colors flex items-center justify-between font-bold text-sm text-slate-800"
+                  className="w-full text-left p-3.5 hover:bg-muted/50 active:bg-muted transition-colors flex items-center justify-between font-medium text-sm text-foreground"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-lg bg-slot-printed-bg text-slot-printed-accent flex items-center justify-center">
                       <Syringe className="w-4 h-4" />
                     </div>
                     <span>Implanon</span>
                   </div>
-                  <ChevronLeft className="w-4 h-4 rotate-180 text-slate-400" />
-                </button>
-
-                <button
-                  onClick={() => setTab("dashboard")}
-                  className="w-full text-left p-4 hover:bg-slate-50 active:bg-slate-100 transition-colors flex items-center justify-between font-bold text-sm text-slate-800"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-                      <CalendarDays className="w-4 h-4" />
-                    </div>
-                    <span>Painel de Estatísticas</span>
-                  </div>
-                  <ChevronLeft className="w-4 h-4 rotate-180 text-slate-400" />
+                  <ChevronLeft className="w-4 h-4 rotate-180 text-muted-foreground" />
                 </button>
               </div>
             </div>
@@ -839,11 +985,12 @@ export default function Dashboard() {
             {/* Logout Button */}
             <div className="pt-2">
               <button
+                type="button"
                 onClick={signOut}
-                className="w-full p-3.5 rounded-2xl bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 transition-all flex items-center justify-center gap-2 font-bold text-sm shadow-sm"
+                className="w-full p-3.5 rounded-xl bg-card border border-destructive/30 text-destructive hover:bg-destructive/5 transition-colors flex items-center justify-center gap-2 font-medium text-sm"
               >
                 <LogOut className="w-4 h-4" />
-                <span>Sair da Conta</span>
+                <span>Sair da conta</span>
               </button>
             </div>
           </div>
@@ -855,57 +1002,57 @@ export default function Dashboard() {
 
       {/* Mobile Bottom Navigation Bar */}
       {isMobile && (
-        <nav className="fixed bottom-3 left-3 right-3 z-50 flex justify-around items-center px-2 py-2 bg-[#0369a1]/95 backdrop-blur-xl border border-sky-400/40 shadow-[0_8px_32px_rgba(3,105,161,0.3)] rounded-2xl pb-safe">
+        <nav className="fixed bottom-0 left-0 right-0 z-50 flex justify-around items-center px-2 py-1.5 bg-card border-t border-border pb-safe">
           <button
             onClick={() => setTab("agenda")}
             className={cn(
-              "flex flex-col items-center justify-center py-1.5 px-3 transition-all duration-200 active:scale-95 rounded-xl flex-1 max-w-[80px]",
+              "flex flex-col items-center justify-center py-1.5 px-3 transition-colors rounded-md flex-1 max-w-[84px]",
               tab === "agenda"
-                ? "bg-white text-[#0369a1] font-bold shadow-md scale-105"
-                : "text-white/80 hover:text-white hover:bg-white/10"
+                ? "text-primary font-semibold bg-primary/10"
+                : "text-muted-foreground hover:text-foreground"
             )}
           >
             <CalendarDays className="w-5 h-5" />
-            <span className="text-[9px] font-extrabold uppercase leading-none mt-1">Agenda</span>
+            <span className="text-[11px] leading-none mt-1">Agenda</span>
           </button>
           
           <button
             onClick={() => setTab("pacientes")}
             className={cn(
-              "flex flex-col items-center justify-center py-1.5 px-3 transition-all duration-200 active:scale-95 rounded-xl flex-1 max-w-[80px]",
+              "flex flex-col items-center justify-center py-1.5 px-3 transition-colors rounded-md flex-1 max-w-[84px]",
               tab === "pacientes"
-                ? "bg-white text-[#0369a1] font-bold shadow-md scale-105"
-                : "text-white/80 hover:text-white hover:bg-white/10"
+                ? "text-primary font-semibold bg-primary/10"
+                : "text-muted-foreground hover:text-foreground"
             )}
           >
             <Users className="w-5 h-5" />
-            <span className="text-[9px] font-extrabold uppercase leading-none mt-1">Pacientes</span>
+            <span className="text-[11px] leading-none mt-1">Pacientes</span>
           </button>
 
           <button
             onClick={() => setTab("unidades")}
             className={cn(
-              "flex flex-col items-center justify-center py-1.5 px-3 transition-all duration-200 active:scale-95 rounded-xl flex-1 max-w-[80px]",
+              "flex flex-col items-center justify-center py-1.5 px-3 transition-colors rounded-md flex-1 max-w-[84px]",
               tab === "unidades"
-                ? "bg-white text-[#0369a1] font-bold shadow-md scale-105"
-                : "text-white/80 hover:text-white hover:bg-white/10"
+                ? "text-primary font-semibold bg-primary/10"
+                : "text-muted-foreground hover:text-foreground"
             )}
           >
             <Building className="w-5 h-5" />
-            <span className="text-[9px] font-extrabold uppercase leading-none mt-1">Unidades</span>
+            <span className="text-[11px] leading-none mt-1">Unidades</span>
           </button>
 
           <button
             onClick={() => setTab("menu")}
             className={cn(
-              "flex flex-col items-center justify-center py-1.5 px-3 transition-all duration-200 active:scale-95 rounded-xl flex-1 max-w-[80px]",
+              "flex flex-col items-center justify-center py-1.5 px-3 transition-colors rounded-md flex-1 max-w-[84px]",
               tab === "menu"
-                ? "bg-white text-[#0369a1] font-bold shadow-md scale-105"
-                : "text-white/80 hover:text-white hover:bg-white/10"
+                ? "text-primary font-semibold bg-primary/10"
+                : "text-muted-foreground hover:text-foreground"
             )}
           >
             <Menu className="w-5 h-5" />
-            <span className="text-[9px] font-extrabold uppercase leading-none mt-1">Menu</span>
+            <span className="text-[11px] leading-none mt-1">Menu</span>
           </button>
         </nav>
       )}

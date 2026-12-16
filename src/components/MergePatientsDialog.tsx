@@ -3,9 +3,16 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import {
-  Search, AlertTriangle, Info, ArrowLeftRight,
-  CreditCard, Calendar, MapPin, HelpCircle, CheckCircle2, Trash2, X
+  Search,
+  AlertTriangle,
+  ArrowLeftRight,
+  Trash2,
+  X,
+  CheckCircle2,
 } from "lucide-react";
 import type { Patient } from "@/hooks/useScheduling";
 import { usePatients } from "@/hooks/usePatients";
@@ -21,40 +28,26 @@ interface MergePatientsDialogProps {
   mergePatients: (args: { masterId: string; duplicateId: string }) => Promise<any>;
 }
 
-// Compute the merged result preview against multiple duplicates
 function computeMergedPreview(master: Patient, duplicates: Patient[]): Patient {
-  return duplicates.reduce<Patient>((acc, dup) => ({
-    ...acc,
-    sus_card: acc.sus_card ?? dup.sus_card,
-    dob: acc.dob ?? dup.dob,
-    psf: acc.psf ?? dup.psf,
-    observations:
-      acc.observations && dup.observations && acc.observations !== dup.observations
-        ? `${acc.observations}\n[Unificado] ${dup.observations}`
-        : acc.observations ?? dup.observations,
-  }), { ...master });
-}
-
-// Inline patient data row
-function DataRow({ icon, label, value, highlight }: {
-  icon: React.ReactNode;
-  label: string;
-  value?: string | null;
-  highlight?: boolean;
-}) {
-  return (
-    <div className="flex items-center gap-2 text-sm">
-      <span className="text-muted-foreground shrink-0">{icon}</span>
-      <span className="text-muted-foreground shrink-0 w-28 text-xs">{label}</span>
-      <span className={`font-medium ${highlight ? "text-primary font-semibold" : value ? "text-foreground" : "text-muted-foreground italic"}`}>
-        {value || "—"}
-      </span>
-    </div>
+  return duplicates.reduce<Patient>(
+    (acc, dup) => ({
+      ...acc,
+      sus_card: acc.sus_card ?? dup.sus_card,
+      cpf: acc.cpf ?? dup.cpf,
+      phone: acc.phone ?? dup.phone,
+      dob: acc.dob ?? dup.dob,
+      psf: acc.psf ?? dup.psf,
+      acs: acc.acs ?? dup.acs,
+      observations:
+        acc.observations && dup.observations && acc.observations !== dup.observations
+          ? `${acc.observations}\n[Unificado] ${dup.observations}`
+          : acc.observations ?? dup.observations,
+    }),
+    { ...master }
   );
 }
 
-// Patient card — similar to PEC eSUS layout
-function PatientCard({
+function PatientSummarySheet({
   patient,
   role,
   appointmentsCount,
@@ -69,69 +62,108 @@ function PatientCard({
   onRemove?: () => void;
   selected?: boolean;
 }) {
-  const borderColor =
-    role === "master" ? "border-primary/30 bg-primary/5" :
-    role === "merged" ? "border-primary/40 bg-card" :
-    selected ? "border-primary/50 bg-primary/5" :
-    "border-border bg-card";
-
   return (
-    <div className={`rounded-lg border-2 ${borderColor} p-4 transition-colors`}>
-      <div className="flex items-start justify-between gap-3 mb-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <p className="font-bold text-base uppercase truncate">{patient.name}</p>
+    <div
+      className={cn(
+        "rounded-lg border bg-sheet-paper transition-colors overflow-hidden",
+        role === "master"
+          ? "border-primary/40 border-l-[3px] border-l-primary"
+          : role === "merged"
+          ? "border-slot-printed-border border-l-[3px] border-l-slot-printed-accent"
+          : selected
+          ? "border-primary/40"
+          : "border-sheet-rule hover:border-primary/40"
+      )}
+    >
+      <div className="px-4 py-3 flex items-center justify-between gap-3 border-b border-sheet-rule/80">
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+          <p className="font-semibold text-sm text-foreground truncate">{patient.name}</p>
           {role === "master" && (
-            <Badge className="bg-primary text-white text-[10px] px-1.5 py-0 shrink-0 font-semibold">
-              Cadastro principal
+            <Badge className="bg-primary text-primary-foreground text-[10px] px-2 py-0 h-5 font-medium shrink-0">
+              Principal
+            </Badge>
+          )}
+          {role === "merged" && (
+            <Badge
+              variant="outline"
+              className="bg-slot-printed-bg text-slot-printed-accent border-slot-printed-border text-[10px] px-2 py-0 h-5 font-medium shrink-0"
+            >
+              Resultado final
             </Badge>
           )}
           {selected && role === "duplicate" && (
-            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 shrink-0">
-              Selecionado
+            <Badge variant="outline" className="text-[10px] px-2 py-0 h-5 font-medium shrink-0">
+              Será unificado
             </Badge>
           )}
         </div>
-        <div className="flex gap-1.5 shrink-0">
+
+        <div className="flex items-center gap-1.5 shrink-0">
           {onSelect && !selected && (
-            <Button size="sm" className="h-8 text-xs px-3" onClick={onSelect}>
+            <Button size="sm" variant="outline" className="h-7 text-xs px-2.5 font-medium" onClick={onSelect}>
               Selecionar
             </Button>
           )}
           {onRemove && (
-            <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:bg-destructive/10" onClick={onRemove} title="Remover da seleção">
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+              onClick={onRemove}
+              title="Remover da seleção"
+            >
               <X className="w-4 h-4" />
             </Button>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
-        <DataRow
-          icon={<CreditCard className="w-3.5 h-3.5" />}
-          label="Cartão SUS"
-          value={patient.sus_card}
-          highlight={role === "merged" && !!patient.sus_card}
-        />
-        <DataRow
-          icon={<Calendar className="w-3.5 h-3.5" />}
-          label="Data de nasc."
-          value={patient.dob ? formatDateBR(patient.dob) : null}
-          highlight={role === "merged" && !!patient.dob}
-        />
-        <DataRow
-          icon={<MapPin className="w-3.5 h-3.5" />}
-          label="PSF / UBS"
-          value={patient.psf}
-          highlight={role === "merged" && !!patient.psf}
-        />
-        {appointmentsCount !== undefined && (
-          <DataRow
-            icon={<CheckCircle2 className="w-3.5 h-3.5" />}
-            label="Consultas"
-            value={appointmentsCount === null ? "Verificando..." : `${appointmentsCount} consulta${appointmentsCount !== 1 ? "s" : ""}`}
-          />
+      <dl className="grid grid-cols-2 sm:grid-cols-3 divide-y sm:divide-y-0 divide-sheet-rule/60 text-xs">
+        <div className="px-4 py-2.5 sm:border-r border-sheet-rule/60">
+          <dt className="text-[11px] text-muted-foreground">Cartão SUS</dt>
+          <dd className={cn("font-mono font-medium mt-0.5 truncate", patient.sus_card ? "text-foreground" : "text-muted-foreground")}>
+            {patient.sus_card || "—"}
+          </dd>
+        </div>
+        <div className="px-4 py-2.5 sm:border-r border-sheet-rule/60">
+          <dt className="text-[11px] text-muted-foreground">Nascimento</dt>
+          <dd className={cn("font-medium tabular-nums mt-0.5", patient.dob ? "text-foreground" : "text-muted-foreground")}>
+            {patient.dob ? formatDateBR(patient.dob) : "—"}
+          </dd>
+        </div>
+        <div className="px-4 py-2.5">
+          <dt className="text-[11px] text-muted-foreground">PSF / UBS</dt>
+          <dd className={cn("font-medium mt-0.5 truncate", patient.psf ? "text-foreground" : "text-muted-foreground")}>
+            {patient.psf || "—"}
+          </dd>
+        </div>
+        {(patient.cpf || patient.phone || appointmentsCount !== undefined) && (
+          <>
+            <div className="px-4 py-2.5 border-t border-sheet-rule/60 sm:border-r">
+              <dt className="text-[11px] text-muted-foreground">CPF</dt>
+              <dd className={cn("font-mono font-medium mt-0.5 truncate", patient.cpf ? "text-foreground" : "text-muted-foreground")}>
+                {patient.cpf || "—"}
+              </dd>
+            </div>
+            <div className="px-4 py-2.5 border-t border-sheet-rule/60 sm:border-r">
+              <dt className="text-[11px] text-muted-foreground">Telefone</dt>
+              <dd className={cn("font-mono font-medium mt-0.5 truncate", patient.phone ? "text-foreground" : "text-muted-foreground")}>
+                {patient.phone || "—"}
+              </dd>
+            </div>
+            <div className="px-4 py-2.5 border-t border-sheet-rule/60">
+              <dt className="text-[11px] text-muted-foreground">Consultas</dt>
+              <dd className="font-medium tabular-nums mt-0.5 text-foreground">
+                {appointmentsCount === undefined
+                  ? "—"
+                  : appointmentsCount === null
+                  ? "Verificando..."
+                  : `${appointmentsCount} ${appointmentsCount === 1 ? "consulta" : "consultas"}`}
+              </dd>
+            </div>
+          </>
         )}
-      </div>
+      </dl>
     </div>
   );
 }
@@ -148,18 +180,15 @@ export default function MergePatientsDialog({
   const debouncedSearch = useDebounce(search, 300);
   const { patients: searchResults, isLoading: isSearching } = usePatients(debouncedSearch, "all");
 
-  // Multiple duplicates support
   const [selectedDuplicates, setSelectedDuplicates] = useState<Patient[]>([]);
   const [duplicateApptsCounts, setDuplicateApptsCounts] = useState<Record<string, number | null>>({});
   const [loading, setLoading] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
 
-  // Exclude primary + already selected from results
   const filteredResults = searchResults.filter(
     (p) => p.id !== primaryPatient?.id && !selectedDuplicates.some((d) => d.id === p.id)
   );
 
-  // Fetch appointment counts for all selected duplicates
   useEffect(() => {
     for (const dup of selectedDuplicates) {
       if (duplicateApptsCounts[dup.id] !== undefined) continue;
@@ -175,7 +204,6 @@ export default function MergePatientsDialog({
     }
   }, [selectedDuplicates]);
 
-  // Reset on open
   useEffect(() => {
     if (open) {
       setPhase("select");
@@ -216,7 +244,6 @@ export default function MergePatientsDialog({
     if (!primaryPatient || selectedDuplicates.length === 0) return;
     setLoading(true);
     try {
-      // Merge duplicates one by one into master
       for (const dup of selectedDuplicates) {
         await mergePatients({ masterId: primaryPatient.id, duplicateId: dup.id });
       }
@@ -235,53 +262,52 @@ export default function MergePatientsDialog({
       : null;
 
   const totalTransferAppts = Object.values(duplicateApptsCounts).reduce<number>(
-    (sum, c) => sum + (c ?? 0), 0
+    (sum, c) => sum + (c ?? 0),
+    0
   );
   const allCountsReady = selectedDuplicates.every((d) => duplicateApptsCounts[d.id] !== undefined);
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !loading && onClose()}>
       <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden">
-
-        {/* ── Header ── */}
-        <DialogHeader className="px-6 pt-5 pb-4 border-b shrink-0">
-          <DialogTitle className="flex items-center gap-2 text-lg font-semibold">
-            <ArrowLeftRight className="w-5 h-5 text-primary" />
-            Unificar cadastros
-          </DialogTitle>
-          <DialogDescription className="text-sm">
+        {/* Header */}
+        <DialogHeader className="px-6 py-4 bg-card border-b border-border shrink-0">
+          <div className="flex items-center justify-between gap-3 pr-6">
+            <DialogTitle className="flex items-center gap-2 text-base font-semibold text-foreground">
+              <ArrowLeftRight className="w-4 h-4 text-primary" />
+              Unificar prontuários
+            </DialogTitle>
+            <span className="text-xs font-medium text-muted-foreground tabular-nums">
+              Etapa {phase === "select" ? "1 de 2" : "2 de 2"}
+            </span>
+          </div>
+          <DialogDescription className="text-xs text-muted-foreground mt-1">
             {phase === "select"
-              ? "Selecione um ou mais cadastros duplicados. O cadastro atual ficará como principal e seus dados irão prevalecer."
-              : "Verifique os dados e confirme a unificação."}
+              ? "Os dados do cadastro principal prevalecem e campos vazios são preenchidos pelos cadastros duplicados."
+              : "Confira como ficará o prontuário final antes de concluir a unificação."}
           </DialogDescription>
         </DialogHeader>
 
-        {/* ── PHASE: SELECT ── */}
+        {/* Body on calm desk surface */}
         {phase === "select" && (
-          <div className="flex-1 overflow-y-auto">
-            {/* Info banner */}
-            <div className="mx-6 mt-4 flex items-start gap-2 text-xs bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-300 rounded-lg px-3 py-2.5">
-              <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-              <span>
-                O cadastro principal definirá os dados que irão prevalecer. Campos vazios serão preenchidos com os dados dos duplicados. Você pode selecionar <strong>um ou mais</strong> cadastros duplicados.
-              </span>
-            </div>
+          <div className="flex-1 overflow-y-auto bg-sheet-desk p-5 space-y-5">
+            {/* Primary patient */}
+            {primaryPatient && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-foreground">Prontuário principal (será mantido)</p>
+                <PatientSummarySheet patient={primaryPatient} role="master" />
+              </div>
+            )}
 
-            <div className="px-6 pb-6 mt-4 space-y-4">
-              {/* Primary patient card */}
-              {primaryPatient && (
-                <PatientCard patient={primaryPatient} role="master" />
-              )}
-
-              {/* Selected duplicates list */}
-              {selectedDuplicates.length > 0 && (
+            {/* Selected duplicates */}
+            {selectedDuplicates.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-foreground">
+                  Duplicados selecionados ({selectedDuplicates.length})
+                </p>
                 <div className="space-y-2">
-                  <p className="text-sm font-semibold text-foreground flex items-center gap-2">
-                    Duplicados selecionados
-                    <Badge variant="secondary" className="font-semibold">{selectedDuplicates.length}</Badge>
-                  </p>
                   {selectedDuplicates.map((dup) => (
-                    <PatientCard
+                    <PatientSummarySheet
                       key={dup.id}
                       patient={dup}
                       role="duplicate"
@@ -291,45 +317,52 @@ export default function MergePatientsDialog({
                     />
                   ))}
                 </div>
-              )}
+              </div>
+            )}
 
-              {/* Search */}
-              <div className="space-y-2">
-                <p className="text-sm font-semibold text-foreground">
-                  {selectedDuplicates.length === 0 ? "Buscar cadastro duplicado" : "Adicionar mais duplicados"}
-                </p>
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    autoFocus
-                    placeholder="Nome ou Cartão SUS..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="pl-10"
-                  />
-                </div>
+            {/* Search duplicates */}
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold text-foreground">
+                {selectedDuplicates.length === 0 ? "Buscar cadastro duplicado" : "Adicionar outro duplicado"}
+              </p>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+                <Input
+                  autoFocus
+                  placeholder="Digite nome, Cartão SUS, CPF ou telefone..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-9 pr-8 h-9 text-sm bg-sheet-paper"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    aria-label="Limpar busca"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
-              {/* Results */}
               {!search.trim() ? (
-                <div className="text-center py-8 text-muted-foreground text-sm">
-                  <Search className="w-8 h-8 mx-auto mb-2 opacity-20" />
-                  Digite o nome ou CNS para buscar
+                <div className="rounded-lg border border-sheet-rule bg-sheet-paper py-8 text-center text-xs text-muted-foreground">
+                  Digite o nome ou Cartão SUS para localizar um cadastro duplicado.
                 </div>
               ) : isSearching ? (
-                <div className="space-y-3">
-                  {[1, 2].map((i) => (
-                    <div key={i} className="h-24 bg-muted animate-pulse rounded-lg" />
-                  ))}
+                <div className="space-y-2" aria-busy="true">
+                  <Skeleton className="h-24 w-full rounded-lg" />
+                  <Skeleton className="h-24 w-full rounded-lg" />
                 </div>
               ) : filteredResults.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground text-sm">
-                  Nenhum resultado encontrado para "{search}"
+                <div className="rounded-lg border border-sheet-rule bg-sheet-paper py-8 text-center text-xs text-muted-foreground">
+                  Nenhum outro cadastro encontrado para "{search}".
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2">
                   {filteredResults.map((p) => (
-                    <PatientCard
+                    <PatientSummarySheet
                       key={p.id}
                       patient={p}
                       role="duplicate"
@@ -342,104 +375,99 @@ export default function MergePatientsDialog({
           </div>
         )}
 
-        {/* ── PHASE: CONFIRM ── */}
         {phase === "confirm" && primaryPatient && selectedDuplicates.length > 0 && mergedPreview && (
-          <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
-
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                <HelpCircle className="w-5 h-5 text-primary" />
-              </div>
-              <p className="text-sm text-muted-foreground">
-                O cadastro ficará com os seguintes dados após a unificação de <strong>{selectedDuplicates.length + 1} cadastros</strong>:
+          <div className="flex-1 overflow-y-auto bg-sheet-desk p-5 space-y-4">
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-foreground">
+                Prontuário unificado ({selectedDuplicates.length + 1} cadastros)
               </p>
+              <PatientSummarySheet patient={mergedPreview} role="merged" />
             </div>
 
-            {/* Merged preview */}
-            <PatientCard patient={mergedPreview} role="merged" />
-
-            {/* List of what will be deleted */}
-            <div className="space-y-2">
+            <div className="rounded-lg border border-sheet-rule bg-sheet-paper divide-y divide-sheet-rule overflow-hidden">
+              <div className="px-4 py-2.5 bg-muted/40 text-xs font-semibold text-foreground">
+                Cadastros que serão removidos após transferir o histórico
+              </div>
               {selectedDuplicates.map((dup) => (
-                <div key={dup.id} className="flex items-start gap-2 text-sm bg-muted/40 border rounded-lg px-3 py-2.5">
-                  <Trash2 className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
-                  <span>
-                    <strong className="uppercase">{dup.name}</strong> será{" "}
-                    <strong className="text-destructive">excluído permanentemente</strong>
-                    {(duplicateApptsCounts[dup.id] ?? 0) > 0 && (
-                      <> — <strong>{duplicateApptsCounts[dup.id]}</strong> consulta{(duplicateApptsCounts[dup.id] ?? 0) !== 1 ? "s" : ""} serão transferidas</>
-                    )}
+                <div key={dup.id} className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Trash2 className="w-3.5 h-3.5 text-destructive shrink-0" />
+                    <span className="font-medium text-foreground truncate">{dup.name}</span>
+                  </div>
+                  <span className="text-muted-foreground tabular-nums shrink-0">
+                    {(duplicateApptsCounts[dup.id] ?? 0) > 0
+                      ? `${duplicateApptsCounts[dup.id]} consulta(s) transferida(s)`
+                      : "Sem consultas"}
                   </span>
                 </div>
               ))}
+              {totalTransferAppts > 0 && (
+                <div className="px-4 py-2.5 bg-slot-printed-bg text-slot-printed-accent text-xs flex items-center gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Total de <strong>{totalTransferAppts}</strong> {totalTransferAppts === 1 ? "consulta será transferida" : "consultas serão transferidas"} para o prontuário principal.
+                  </span>
+                </div>
+              )}
             </div>
 
-            {totalTransferAppts > 0 && (
-              <div className="flex items-start gap-2 text-xs bg-sky-50 dark:bg-sky-950/20 border border-sky-200 dark:border-sky-800 text-sky-800 dark:text-sky-300 rounded-lg px-3 py-2.5">
-                <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                <span>
-                  No total, <strong>{totalTransferAppts} consulta{totalTransferAppts !== 1 ? "s" : ""}</strong> serão transferidas para o cadastro principal.
-                </span>
-              </div>
-            )}
-
-            {/* Warning + checkbox */}
-            <div className="border border-amber-400/40 bg-amber-50 dark:bg-amber-950/20 rounded-lg px-3 py-3 space-y-2">
-              <div className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400 text-xs font-semibold">
+            {/* Irreversible warning + Radix Checkbox */}
+            <div className="rounded-lg border border-slot-pending-border bg-slot-pending-bg px-4 py-3 space-y-2.5">
+              <div className="flex items-center gap-1.5 text-slot-pending-accent text-xs font-semibold">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 Esta ação não pode ser desfeita
               </div>
               <label className="flex items-start gap-2.5 cursor-pointer select-none">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={confirmed}
-                  onChange={(e) => setConfirmed(e.target.checked)}
+                  onCheckedChange={(v) => setConfirmed(v === true)}
                   disabled={loading}
-                  className="mt-0.5 accent-primary w-3.5 h-3.5 shrink-0"
+                  className="mt-0.5 bg-card"
                 />
-                <span className="text-xs text-muted-foreground leading-snug">
-                  Confirmo que desejo unificar {selectedDuplicates.length + 1} cadastros e estou ciente que os cadastros duplicados serão excluídos permanentemente.
+                <span className="text-xs text-foreground/85 leading-snug">
+                  Confirmo que desejo unificar {selectedDuplicates.length + 1} cadastros e estou ciente de que os duplicados serão excluídos permanentemente.
                 </span>
               </label>
             </div>
           </div>
         )}
 
-        {/* ── Footer buttons ── */}
-        <div className="px-6 py-4 border-t shrink-0 flex items-center justify-between gap-3">
+        {/* Footer */}
+        <div className="px-6 py-3.5 bg-card border-t border-border shrink-0 flex items-center justify-between gap-3">
           {phase === "select" ? (
             <>
-              <Button variant="outline" onClick={onClose} disabled={loading}>
+              <Button variant="outline" size="sm" onClick={onClose} disabled={loading}>
                 Cancelar
               </Button>
               <Button
+                size="sm"
                 onClick={handleGoToConfirm}
                 disabled={selectedDuplicates.length === 0 || !allCountsReady}
-                className="gap-2"
+                className="gap-1.5"
               >
-                <ArrowLeftRight className="w-4 h-4" />
+                <ArrowLeftRight className="w-3.5 h-3.5" />
                 Revisar unificação{selectedDuplicates.length > 0 ? ` (${selectedDuplicates.length})` : ""}
               </Button>
             </>
           ) : (
             <>
-              <Button variant="outline" onClick={handleBack} disabled={loading}>
+              <Button variant="outline" size="sm" onClick={handleBack} disabled={loading}>
                 Voltar
               </Button>
               <Button
+                size="sm"
                 onClick={handleConfirm}
                 disabled={loading || !confirmed || !allCountsReady}
-                className="gap-2"
+                className="gap-1.5"
               >
-                <ArrowLeftRight className="w-4 h-4" />
+                <ArrowLeftRight className="w-3.5 h-3.5" />
                 {loading
-                  ? `Unificando... (${selectedDuplicates.length})`
-                  : `Confirmar unificação (${selectedDuplicates.length} duplicado${selectedDuplicates.length !== 1 ? "s" : ""})`}
+                  ? "Unificando..."
+                  : `Confirmar unificação (${selectedDuplicates.length})`}
               </Button>
             </>
           )}
         </div>
-
       </DialogContent>
     </Dialog>
   );

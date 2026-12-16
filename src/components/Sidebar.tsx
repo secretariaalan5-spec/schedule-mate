@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Calendar, Users, Building, Settings, LogOut, ChevronLeft, User, Syringe } from "lucide-react";
+import { Calendar, Users, Building, HandCoins, LogOut, ChevronLeft, User, Syringe } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -24,7 +24,7 @@ const navItems = [
   { id: "pacientes", label: "Pacientes", icon: Users },
   { id: "unidades", label: "Unidades", icon: Building },
   { id: "implanon", label: "Implanon", icon: Syringe },
-  { id: "emprestimos", label: "Empréstimos", icon: Settings },
+  { id: "emprestimos", label: "Empréstimos", icon: HandCoins },
 ];
 
 export default function Sidebar({ activeTab, onTabChange, onSignOut }: SidebarProps) {
@@ -70,13 +70,16 @@ export default function Sidebar({ activeTab, onTabChange, onSignOut }: SidebarPr
   return (
     <div
       className={cn(
-        "hidden md:flex h-screen flex-col border-r border-outline-variant bg-primary-container text-on-primary transition-all duration-300 ease-in-out relative overflow-hidden shrink-0 z-30 shadow-md",
-        collapsed ? "w-[72px]" : "w-[240px]"
+        "hidden md:flex h-screen flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-all duration-200 relative shrink-0 z-30",
+        collapsed ? "w-[72px]" : "w-[236px]"
       )}
     >
       {/* Header / Logo */}
-      <div className="px-6 py-6 overflow-hidden flex items-center gap-3 border-b border-white/10 shrink-0">
-        <div className="w-10 h-10 rounded-lg bg-white p-0.5 flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
+      <div className={cn(
+        "px-4 py-5 flex items-center gap-3 border-b border-white/10 shrink-0",
+        collapsed && "justify-center px-2"
+      )}>
+        <div className="w-9 h-9 rounded-lg bg-white p-1 flex items-center justify-center shrink-0">
           <img
             className="w-full h-full object-contain"
             src="/logo.png"
@@ -84,9 +87,9 @@ export default function Sidebar({ activeTab, onTabChange, onSignOut }: SidebarPr
           />
         </div>
         {!collapsed && (
-          <div className="leading-tight">
-            <h1 className="text-sm font-bold text-on-primary">Saúde da Mulher</h1>
-            <p className="text-[10px] opacity-75 text-on-primary font-medium">Portal Clínico</p>
+          <div className="leading-tight min-w-0">
+            <h1 className="text-sm font-semibold text-white truncate">Saúde da Mulher</h1>
+            <p className="text-[11px] text-white/70 truncate">Portal Clínico</p>
           </div>
         )}
       </div>
@@ -101,50 +104,51 @@ export default function Sidebar({ activeTab, onTabChange, onSignOut }: SidebarPr
               key={item.id}
               onClick={() => onTabChange(item.id)}
               className={cn(
-                "flex items-center w-full px-4 py-3 rounded-lg transition-all duration-150 active:scale-[0.98]",
+                "flex items-center w-full px-3.5 py-2.5 rounded-lg text-sm transition-colors",
+                collapsed && "justify-center px-2",
                 isActive
-                  ? "bg-white/20 text-white font-bold"
-                  : "text-on-primary/80 hover:bg-white/10 hover:text-white"
+                  ? "bg-white/20 text-white font-semibold"
+                  : "text-white/80 hover:bg-white/10 hover:text-white font-medium"
               )}
               title={collapsed ? item.label : undefined}
             >
-              <Icon className="w-5 h-5 flex-shrink-0" />
-              {!collapsed && <span className="ml-3 font-semibold text-[14px] tracking-wide">{item.label}</span>}
+              <Icon className="w-4 h-4 flex-shrink-0" />
+              {!collapsed && <span className="ml-3 truncate">{item.label}</span>}
             </button>
           );
         })}
       </nav>
 
       {/* Footer Profile & Actions */}
-      <div className="p-4 border-t border-white/10 mt-auto space-y-2 shrink-0 bg-black/5">
+      <div className="p-3 border-t border-white/10 mt-auto space-y-1 shrink-0">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               className={cn(
-                "flex items-center gap-3 py-1 w-full text-left transition-all duration-150 rounded-lg hover:bg-white/10 relative",
+                "flex items-center gap-2.5 p-2 w-full text-left transition-colors rounded-lg hover:bg-white/10 relative",
                 collapsed && "justify-center"
               )}
               title={collapsed ? "Perfil e Equipe" : undefined}
             >
-              <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-white font-bold text-xs shrink-0 overflow-hidden relative">
+              <div className="w-8 h-8 rounded-full bg-white/20 text-white flex items-center justify-center font-semibold text-xs shrink-0 relative">
                 {profileName ? (
                   profileName.substring(0, 2).toUpperCase()
                 ) : (
                   <User className="w-4 h-4" />
                 )}
                 {pendingCount > 0 && (
-                  <span className="absolute top-0 right-0 w-2.5 h-2.5 bg-red-500 rounded-full border border-primary animate-pulse" />
+                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-destructive rounded-full border-2 border-sidebar" />
                 )}
               </div>
               {!collapsed && (
                 <div className="leading-tight min-w-0 flex-1">
-                  <h4 className="font-bold text-[13px] text-white truncate" title={profileName || "Administradora"}>
+                  <h4 className="font-semibold text-xs text-white truncate" title={profileName || "Administradora"}>
                     {profileName || "Administradora"}
                   </h4>
-                  <p className="text-[11px] text-white/70 flex items-center gap-1">
-                    Equipe Clínico
+                  <p className="text-[11px] text-white/70 flex items-center gap-1 truncate">
+                    Equipe Clínica
                     {pendingCount > 0 && (
-                      <span className="bg-red-500 text-white text-[9px] px-1 rounded-full font-bold">
+                      <span className="bg-destructive text-destructive-foreground text-[10px] px-1.5 rounded-full font-semibold">
                         +{pendingCount}
                       </span>
                     )}
@@ -155,10 +159,10 @@ export default function Sidebar({ activeTab, onTabChange, onSignOut }: SidebarPr
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-56" side="right" sideOffset={10}>
             <DropdownMenuLabel>Configurações & Perfil</DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => setTeamOpen(true)} className="flex items-center justify-between font-semibold">
+            <DropdownMenuItem onSelect={() => setTeamOpen(true)} className="flex items-center justify-between font-medium">
               <span>Gerenciar Equipe</span>
               {pendingCount > 0 && (
-                <span className="bg-red-500 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full">
+                <span className="bg-destructive text-destructive-foreground text-[10px] font-semibold px-1.5 py-0.5 rounded-full">
                   {pendingCount}
                 </span>
               )}
@@ -170,21 +174,23 @@ export default function Sidebar({ activeTab, onTabChange, onSignOut }: SidebarPr
         <button
           onClick={onSignOut}
           className={cn(
-            "flex items-center w-full px-4 py-2.5 rounded-lg transition-all duration-150 text-white/80 hover:bg-white/10 hover:text-white"
+            "flex items-center w-full px-3.5 py-2 rounded-lg transition-colors text-white/80 hover:bg-white/10 hover:text-white text-sm font-medium",
+            collapsed && "justify-center px-2"
           )}
           title={collapsed ? "Sair" : undefined}
         >
-          <LogOut className="w-4 h-4 flex-shrink-0 text-white/80" />
-          {!collapsed && <span className="ml-3 text-[13px] font-semibold">Sair</span>}
+          <LogOut className="w-4 h-4 flex-shrink-0" />
+          {!collapsed && <span className="ml-3">Sair</span>}
         </button>
       </div>
 
       {/* Collapse Toggle */}
       <button
         onClick={() => setCollapsed(!collapsed)}
-        className="absolute -right-2 top-24 bg-white border border-outline-variant rounded-full p-1 shadow-sm text-primary hover:bg-[#f9f9ff] z-40"
+        className="absolute -right-3 top-20 bg-card border border-border rounded-full p-1 shadow-sm text-foreground hover:bg-muted z-40"
+        title={collapsed ? "Expandir menu" : "Recolher menu"}
       >
-        <ChevronLeft className={cn("w-4 h-4 transition-transform", collapsed && "rotate-180")} />
+        <ChevronLeft className={cn("w-3.5 h-3.5 transition-transform", collapsed && "rotate-180")} />
       </button>
 
       {/* Team dialog */}

@@ -1,12 +1,25 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Progress } from "@/components/ui/progress";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,12 +37,12 @@ import {
   Trash2,
   MapPin,
   Users,
-  Home,
   Building,
-  Sparkles,
   ChevronRight,
-  CreditCard,
   X,
+  AlertCircle,
+  RefreshCw,
+  ArrowUpDown,
 } from "lucide-react";
 import {
   useHealthUnits,
@@ -41,30 +54,47 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Patient } from "@/hooks/useScheduling";
 import { formatDateBR } from "@/hooks/useScheduling";
+import { normalizePatientName } from "@/lib/patientRegistry";
+import { toast } from "sonner";
+
+type UnitSortMode = "name_asc" | "patients_desc" | "patients_asc";
 
 export default function HealthUnitsManager() {
-  const { data: units = [], isLoading: isLoadingUnits } = useHealthUnits();
+  const {
+    data: units = [],
+    isLoading: isLoadingUnits,
+    isError: isUnitsError,
+    refetch: refetchUnits,
+  } = useHealthUnits();
   const { data: counts = {}, isLoading: isLoadingCounts } = useHealthUnitsPatientCounts();
-  const { addHealthUnit, updateHealthUnit, deleteHealthUnit } = useHealthUnitsMutations();
+  const {
+    addHealthUnit,
+    updateHealthUnit,
+    deleteHealthUnit,
+    isAdding,
+    isUpdating,
+  } = useHealthUnitsMutations();
 
-  // Total de pacientes (geral, independente de PSF)
-  const { data: patientStats } = useQuery({
-    queryKey: ["patients-stats"],
+  // Separate cache key from usePatients' ["patients-stats"] to avoid shape mismatch
+  const { data: totalPatients = 0 } = useQuery({
+    queryKey: ["patients-total-count"],
     queryFn: async () => {
-      const { count: total } = await supabase
+      const { count } = await supabase
         .from("patients")
         .select("*", { count: "exact", head: true });
-      return { total: total || 0 };
+      return count || 0;
     },
-    staleTime: 1000 * 60 * 60,
+    staleTime: 1000 * 60 * 30,
   });
 
   const [search, setSearch] = useState("");
+  const [sortMode, setSortMode] = useState<UnitSortMode>("name_asc");
+  const [selectedUnit, setSelectedUnit] = useState<HealthUnit | null>(null);
+  const [unitPatientsSearch, setUnitPatientsSearch] = useState("");
+
   const [editingUnit, setEditingUnit] = useState<HealthUnit | null>(null);
   const [newOpen, setNewOpen] = useState(false);
   const [deleteCandidate, setDeleteCandidate] = useState<HealthUnit | null>(null);
-  const [selectedUnit, setSelectedUnit] = useState<HealthUnit | null>(null);
-  const [unitPatientsSearch, setUnitPatientsSearch] = useState("");
 
   const [form, setForm] = useState({
     name: "",
@@ -73,8 +103,70 @@ export default function HealthUnitsManager() {
 
   const isLoading = isLoadingUnits || isLoadingCounts;
 
-  // Query: patients for the selected unit
-  const { data: unitPatients = [], isLoading: isLoadingUnitPatients } = useQuery<Patient[]>({
+  const filteredUnits = useMemo(() => {
+    const q = normalizePatientName(search);
+    const list = !q
+      ? [...units]
+      : units.filter((u) => {
+          const nameMatch = normalizePatientName(u.name).includes(q);
+          const addrMatch = normalizePatientName(u.address).includes(q);
+          return nameMatch || addrMatch;
+        });
+
+    if (sortMode === "patients_desc") {
+      list.sort(
+        (a, b) => (counts[b.name] || 0) - (counts[a.name] || 0) || a.name.localeCompare(b.name)
+      );
+    } else if (sortMode === "patients_asc") {
+      list.sort(
+        (a, b) => (counts[a.name] || 0) - (counts[b.name] || 0) || a.name.localeCompare(b.name)
+      );
+    } else {
+      list.sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    return list;
+  }, [units, search, sortMode, counts]);
+
+  const stats = useMemo(() => {
+    let topUnit = "—";
+    let maxPatients = 0;
+    let totalLinked = 0;
+
+    for (const u of units) {
+      const c = counts[u.name] || 0;
+      totalLinked += c;
+      if (c > maxPatients) {
+        maxPatients = c;
+        topUnit = `${u.name} (${c})`;
+      }
+    }
+
+    return {
+      totalUnits: units.length,
+      totalLinked,
+      topUnit,
+      maxPatients: maxPatients || 1,
+    };
+  }, [units, counts]);
+
+  useEffect(() => {
+    setUnitPatientsSearch("");
+  }, [selectedUnit?.id]);
+
+  // Keep selectedUnit synced if edited
+  useEffect(() => {
+    if (!selectedUnit) return;
+    const updated = units.find((u) => u.id === selectedUnit.id);
+    if (updated) setSelectedUnit(updated);
+  }, [units, selectedUnit?.id]);
+
+  const {
+    data: unitPatients = [],
+    isLoading: isLoadingUnitPatients,
+    isError: isUnitPatientsError,
+    refetch: refetchUnitPatients,
+  } = useQuery<Patient[]>({
     queryKey: ["unit-patients", selectedUnit?.name],
     queryFn: async () => {
       if (!selectedUnit) return [];
@@ -90,52 +182,33 @@ export default function HealthUnitsManager() {
   });
 
   const filteredUnitPatients = useMemo(() => {
-    if (!unitPatientsSearch.trim()) return unitPatients;
-    const q = unitPatientsSearch.toLowerCase().trim();
-    return unitPatients.filter(p => 
-      p.name.toLowerCase().includes(q) ||
-      (p.sus_card && p.sus_card.includes(q))
+    const q = normalizePatientName(unitPatientsSearch);
+    if (!q) return unitPatients;
+    return unitPatients.filter(
+      (p) =>
+        normalizePatientName(p.name).includes(q) ||
+        (p.sus_card && p.sus_card.includes(unitPatientsSearch.trim())) ||
+        (p.cpf && p.cpf.includes(unitPatientsSearch.trim()))
     );
   }, [unitPatients, unitPatientsSearch]);
 
-  // Filter units based on search
-  const filteredUnits = useMemo(() => {
-    return units.filter((u) => {
-      const q = search.toLowerCase();
-      return (
-        u.name.toLowerCase().includes(q) ||
-        (u.address && u.address.toLowerCase().includes(q))
-      );
-    });
-  }, [units, search]);
-
-  // Overall Stats
-  const stats = useMemo(() => {
-    const totalUnits = units.length;
-    let mostPopulatedUnit = "Nenhuma";
-    let maxPatients = 0;
-
-    Object.entries(counts).forEach(([psf, count]) => {
-      if (count > maxPatients) {
-        maxPatients = count;
-        mostPopulatedUnit = psf;
-      }
-    });
-
-    return {
-      totalUnits,
-      totalPatients: patientStats?.total ?? 0,
-      mostPopulatedUnit: maxPatients > 0 ? `${mostPopulatedUnit} (${maxPatients})` : "Nenhuma",
-    };
-  }, [units, counts, patientStats]);
+  const duplicateUnit = useMemo(() => {
+    const norm = normalizePatientName(form.name);
+    if (!norm) return null;
+    return (
+      units.find(
+        (u) => u.id !== editingUnit?.id && normalizePatientName(u.name) === norm
+      ) ?? null
+    );
+  }, [form.name, units, editingUnit?.id]);
 
   const openNew = () => {
     setForm({ name: "", address: "" });
     setNewOpen(true);
   };
 
-  const openEdit = (u: HealthUnit, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const openEdit = (u: HealthUnit, e?: React.MouseEvent) => {
+    e?.stopPropagation();
     setForm({
       name: u.name,
       address: u.address || "",
@@ -144,15 +217,28 @@ export default function HealthUnitsManager() {
   };
 
   const handleSave = async () => {
-    if (!form.name.trim()) return;
+    const cleanName = form.name.trim().toUpperCase();
+    if (!cleanName) return;
+
+    if (duplicateUnit) {
+      toast.error(`Já existe uma unidade cadastrada com o nome "${duplicateUnit.name}".`);
+      return;
+    }
 
     const data = {
-      name: form.name.trim().toUpperCase(),
+      name: cleanName,
       address: form.address.trim() || null,
     };
 
     if (editingUnit) {
-      await updateHealthUnit({ id: editingUnit.id, ...data });
+      const updated = await updateHealthUnit({
+        id: editingUnit.id,
+        previousName: editingUnit.name,
+        ...data,
+      });
+      if (updated && selectedUnit?.id === editingUnit.id) {
+        setSelectedUnit(updated as HealthUnit);
+      }
       setEditingUnit(null);
     } else {
       await addHealthUnit(data);
@@ -161,10 +247,13 @@ export default function HealthUnitsManager() {
   };
 
   const handleDeleteConfirm = async () => {
-    if (deleteCandidate) {
-      await deleteHealthUnit(deleteCandidate.id);
-      setDeleteCandidate(null);
+    if (!deleteCandidate) return;
+    const id = deleteCandidate.id;
+    await deleteHealthUnit(id);
+    if (selectedUnit?.id === id) {
+      setSelectedUnit(null);
     }
+    setDeleteCandidate(null);
   };
 
   const candidatePatientCount = useMemo(() => {
@@ -173,322 +262,475 @@ export default function HealthUnitsManager() {
   }, [deleteCandidate, counts]);
 
   const renderFormDialog = () => (
-    <DialogContent className="max-w-md">
-      <DialogHeader>
-        <DialogTitle className="text-primary">
-          {editingUnit ? "Editar Unidade de Saúde" : "Nova Unidade de Saúde"}
+    <DialogContent className="max-w-md max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden">
+      <DialogHeader className="px-6 py-4 bg-card border-b border-border shrink-0">
+        <DialogTitle className="text-base font-semibold text-foreground">
+          {editingUnit ? "Editar unidade de saúde" : "Nova unidade de saúde"}
         </DialogTitle>
+        <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+          {editingUnit
+            ? "Ao renomear a unidade, todas as pacientes vinculadas são atualizadas automaticamente."
+            : "Cadastre uma nova UBS ou PSF para vincular pacientes."}
+        </DialogDescription>
       </DialogHeader>
-      <div className="space-y-4 pt-2">
-        <div className="space-y-1.5">
-          <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-            Nome da Unidade / PSF / UBS
-          </Label>
-          <Input
-            value={form.name}
-            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-            placeholder="Ex: PSF COQUEIROS"
-          />
+
+      <div className="flex-1 overflow-y-auto bg-sheet-desk p-5 space-y-3">
+        {duplicateUnit && (
+          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive font-medium">
+            Já existe uma unidade chamada <strong>{duplicateUnit.name}</strong>.
+          </div>
+        )}
+
+        <div className="bg-sheet-paper border border-sheet-rule rounded-lg p-4 space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="hu-name" className="text-xs font-medium text-muted-foreground">
+              Nome da unidade (PSF / UBS) <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              id="hu-name"
+              value={form.name}
+              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              placeholder="Ex: PSF COQUEIROS"
+              className="h-9 text-sm bg-card"
+              autoFocus
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="hu-addr" className="text-xs font-medium text-muted-foreground">
+              Endereço (opcional)
+            </Label>
+            <Input
+              id="hu-addr"
+              value={form.address}
+              onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+              placeholder="Ex: Rua Central, nº 123, Centro"
+              className="h-9 text-sm bg-card"
+            />
+          </div>
         </div>
-        <div className="space-y-1.5">
-          <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-            Endereço (Opcional)
-          </Label>
-          <Input
-            value={form.address}
-            onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
-            placeholder="Ex: Rua Central, nº 123 - Centro"
-          />
-        </div>
+      </div>
+
+      <div className="px-6 py-3.5 bg-card border-t border-border shrink-0 flex items-center justify-end gap-2">
         <Button
-          onClick={handleSave}
-          className="w-full mt-2"
-          disabled={!form.name.trim()}
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setNewOpen(false);
+            setEditingUnit(null);
+          }}
         >
-          {editingUnit ? "Salvar Alterações" : "Adicionar Unidade"}
+          Cancelar
+        </Button>
+        <Button
+          size="sm"
+          onClick={handleSave}
+          disabled={!form.name.trim() || !!duplicateUnit || isAdding || isUpdating}
+        >
+          {editingUnit ? "Salvar alterações" : "Adicionar unidade"}
         </Button>
       </div>
     </DialogContent>
   );
 
   return (
-    <div className="flex flex-col md:h-full overflow-visible md:overflow-hidden bg-background">
-      {/* Title Header */}
-      <div className="p-4 border-b bg-card flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 flex-shrink-0">
-        <div>
-          <h2 className="text-xl font-bold text-primary flex items-center gap-2">
-            <Building className="w-5 h-5 text-primary" /> Unidades de Saúde
-          </h2>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Gerenciamento de PSFs, UBSs, endereços e estatísticas de vinculação de pacientes.
-          </p>
-        </div>
-        <Button onClick={openNew} size="sm" className="w-full sm:w-auto gap-1.5 font-semibold justify-center">
-          <Plus className="w-4 h-4" /> Nova Unidade
-        </Button>
-      </div>
-
-      <ScrollArea className="md:flex-1 p-4">
-        <div className="space-y-6 pb-12">
-          {/* Stats Bar */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Card className="border-primary/20 bg-primary/5">
-              <CardContent className="p-4 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-                  <Building className="w-5 h-5 text-primary" />
-                </div>
-                <div>
-                  <p className="text-2xl font-black text-primary leading-none">
-                    {stats.totalUnits}
-                  </p>
-                  <p className="text-xs text-muted-foreground font-medium mt-1">
-                    Total de Unidades
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-emerald-500/20 bg-emerald-500/5">
-              <CardContent className="p-4 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center flex-shrink-0">
-                  <Users className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                </div>
-                <div>
-                  <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 leading-none">
-                    {stats.totalPatients}
-                  </p>
-                  <p className="text-xs text-muted-foreground font-medium mt-1">
-                    Total de Pacientes Cadastrados
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-purple-500/20 bg-purple-500/5">
-              <CardContent className="p-4 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-purple-500/10 flex items-center justify-center flex-shrink-0">
-                  <Sparkles className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                </div>
-                <div>
-                  <p className="text-base font-bold text-purple-700 dark:text-purple-400 truncate max-w-[200px] leading-tight">
-                    {stats.mostPopulatedUnit}
-                  </p>
-                  <p className="text-xs text-muted-foreground font-medium mt-1">
-                    Unidade com mais Pacientes
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
+    <div className="flex flex-col flex-1 h-full min-h-0 w-full max-w-full bg-card overflow-hidden">
+      {/* Top Header + Compact Summary Strip + Search & Sort */}
+      <div className="p-4 sm:p-5 border-b border-border space-y-3.5 shrink-0 bg-card min-w-0">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
+              <Building className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+              Unidades de Saúde
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              PSFs e UBSs cadastradas, endereços e vínculo de pacientes.
+            </p>
           </div>
+          <Button
+            onClick={openNew}
+            size="sm"
+            className="w-full sm:w-auto h-9 px-3.5 gap-1.5 font-medium justify-center shrink-0"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Nova unidade
+          </Button>
+        </div>
 
-          {/* Search bar */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        <div className="grid grid-cols-1 sm:grid-cols-3 border border-border rounded-lg divide-y sm:divide-y-0 sm:divide-x divide-border bg-background overflow-hidden">
+          <div className="px-4 py-2.5 flex items-center justify-between sm:block">
+            <p className="text-xs text-muted-foreground">Unidades cadastradas</p>
+            <p className="text-base sm:text-lg font-semibold tabular-nums text-foreground sm:mt-0.5">
+              {stats.totalUnits}
+            </p>
+          </div>
+          <div className="px-4 py-2.5 flex items-center justify-between sm:block">
+            <p className="text-xs text-muted-foreground">Pacientes com PSF</p>
+            <p className="text-base sm:text-lg font-semibold tabular-nums text-foreground sm:mt-0.5">
+              {stats.totalLinked.toLocaleString("pt-BR")}
+              <span className="text-xs font-normal text-muted-foreground ml-1.5">
+                de {totalPatients.toLocaleString("pt-BR")}
+              </span>
+            </p>
+          </div>
+          <div className="px-4 py-2.5 flex items-center justify-between sm:block min-w-0">
+            <p className="text-xs text-muted-foreground shrink-0">Maior cobertura</p>
+            <p className="text-sm font-semibold text-foreground sm:mt-1 truncate ml-2 sm:ml-0">
+              {stats.topUnit}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0">
+          <div className="relative flex-1 min-w-0">
+            <Search
+              className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none"
+              aria-hidden="true"
+            />
             <Input
               placeholder="Buscar unidade por nome ou endereço..."
+              aria-label="Buscar unidade por nome ou endereço"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 h-10"
+              className="pl-9 pr-9 h-9 text-sm bg-card"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-0 top-0 h-9 w-9 flex items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-r-md"
+                aria-label="Limpar busca"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
-          {/* Grid list of Health Units */}
+          <Select
+            value={sortMode}
+            onValueChange={(v) => setSortMode(v as UnitSortMode)}
+          >
+            <SelectTrigger
+              aria-label="Ordenar unidades"
+              className="h-9 text-xs bg-card sm:w-[190px] shrink-0"
+            >
+              <div className="flex items-center gap-1.5 truncate">
+                <ArrowUpDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
+                <SelectValue />
+              </div>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="name_asc">Ordem alfabética (A–Z)</SelectItem>
+              <SelectItem value="patients_desc">Mais pacientes</SelectItem>
+              <SelectItem value="patients_asc">Menos pacientes</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* Unified List View on Desk Backdrop */}
+      <ScrollArea className="flex-1 min-h-0 w-full bg-sheet-desk">
+        <div className="p-3 sm:p-5 pb-10">
           {isLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <Skeleton key={i} className="h-44 w-full rounded-2xl" />
+            <div
+              className="bg-sheet-paper border border-sheet-rule rounded-lg divide-y divide-sheet-rule overflow-hidden"
+              aria-busy="true"
+              aria-label="Carregando unidades"
+            >
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="px-4 py-3.5 flex items-center justify-between gap-4">
+                  <Skeleton className="h-5 w-44" />
+                  <Skeleton className="h-4 w-52 hidden md:block" />
+                  <Skeleton className="h-4 w-28" />
+                </div>
               ))}
             </div>
-          ) : filteredUnits.length === 0 ? (
-            <div className="py-16 text-center text-muted-foreground bg-muted/20 border border-dashed rounded-2xl">
-              <Home className="w-10 h-10 mx-auto opacity-30 mb-2" />
-              <p className="font-medium text-sm">Nenhuma unidade encontrada</p>
-              <p className="text-xs max-w-[250px] mx-auto mt-1">
-                {search
-                  ? "Tente mudar os termos da busca."
-                  : "Adicione uma nova unidade clicando no botão acima."}
+          ) : isUnitsError ? (
+            <div className="bg-sheet-paper border border-sheet-rule rounded-lg py-12 text-center space-y-3">
+              <AlertCircle className="w-6 h-6 text-destructive mx-auto" aria-hidden="true" />
+              <p className="text-sm font-medium text-foreground">
+                Não foi possível carregar as unidades
               </p>
+              <Button variant="outline" size="sm" onClick={() => refetchUnits()} className="gap-1.5">
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                Tentar novamente
+              </Button>
+            </div>
+          ) : filteredUnits.length === 0 ? (
+            <div className="bg-sheet-paper border border-sheet-rule rounded-lg py-12 text-center space-y-3">
+              <p className="text-sm font-medium text-foreground">Nenhuma unidade encontrada</p>
+              <p className="text-xs text-muted-foreground">
+                {search ? "Tente outro termo de busca." : "Adicione a primeira unidade de saúde."}
+              </p>
+              {search ? (
+                <Button variant="outline" size="sm" onClick={() => setSearch("")}>
+                  Limpar busca
+                </Button>
+              ) : (
+                <Button size="sm" onClick={openNew} className="gap-1.5">
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  Nova unidade
+                </Button>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredUnits.map((u) => {
-                const patientCount = counts[u.name] || 0;
-                return (
-                  <Card
-                    key={u.id}
-                    className="overflow-hidden border border-border/50 bg-card/65 backdrop-blur-sm shadow-sm hover:shadow-md hover:border-primary/30 hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between group cursor-pointer"
-                    onClick={() => setSelectedUnit(u)}
-                  >
-                    <CardContent className="p-5 space-y-4">
-                      {/* Top card block */}
-                      <div className="flex justify-between items-start gap-2">
-                        <div className="space-y-1 flex-1 min-w-0">
-                          <h3 className="font-extrabold text-base tracking-tight text-foreground group-hover:text-primary transition-colors uppercase truncate">
-                            {u.name}
-                          </h3>
-                          <p className="text-xs text-muted-foreground flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-muted-foreground/60 shrink-0" />
-                            <span className="truncate max-w-[190px]" title={u.address || ""}>
-                              {u.address || "Sem endereço cadastrado"}
+            <div className="bg-sheet-paper border border-sheet-rule rounded-lg overflow-hidden shadow-sm">
+              {/* Desktop List Header */}
+              <div className="hidden md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.35fr)_190px_104px] gap-4 px-4 py-2.5 bg-muted/40 border-b border-sheet-rule text-[11px] font-medium text-muted-foreground">
+                <span>Unidade (PSF / UBS)</span>
+                <span>Endereço</span>
+                <span>Pacientes vinculados</span>
+                <span className="text-right">Ações</span>
+              </div>
+
+              <ul className="divide-y divide-sheet-rule" aria-label="Lista de unidades de saúde">
+                {filteredUnits.map((u, idx) => {
+                  const patientCount = counts[u.name] || 0;
+                  const barPct = Math.round((patientCount / stats.maxPatients) * 100);
+                  const rowNum = String(idx + 1).padStart(2, "0");
+
+                  return (
+                    <li
+                      key={u.id}
+                      className="flex items-center justify-between gap-2 px-3 sm:px-4 py-3 hover:bg-muted/40 transition-colors group"
+                    >
+                      {/* Primary Clickable Row Area (View linked patients) */}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedUnit(u)}
+                        className="flex-1 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.35fr)_190px] md:items-center md:gap-4"
+                      >
+                        {/* Unit Name + Index */}
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="font-mono text-xs tabular-nums text-muted-foreground/75 w-5 shrink-0">
+                              {rowNum}
                             </span>
-                          </p>
+                            <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors truncate">
+                              {u.name}
+                            </span>
+                          </div>
+                          {/* Mobile patient count badge */}
+                          <span className="md:hidden font-mono text-xs font-semibold tabular-nums text-foreground bg-muted px-2 py-0.5 rounded shrink-0">
+                            {patientCount.toLocaleString("pt-BR")}
+                          </span>
                         </div>
-                        <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors shrink-0 mt-0.5" />
-                      </div>
 
-                      {/* Middle card block: patients count */}
-                      <div className="bg-muted/30 border border-border/30 rounded-xl p-3 flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <Users className="w-4 h-4 text-muted-foreground" />
-                          <span className="text-xs font-semibold text-muted-foreground">Pacientes vinculados:</span>
+                        {/* Address */}
+                        <div className="flex items-center gap-1.5 min-w-0 mt-1 md:mt-0 pl-7 md:pl-0">
+                          <MapPin
+                            className="w-3.5 h-3.5 text-muted-foreground/60 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span
+                            className="text-xs text-muted-foreground truncate"
+                            title={u.address || ""}
+                          >
+                            {u.address || "Endereço não cadastrado"}
+                          </span>
                         </div>
-                        <span className="text-xl font-black text-primary leading-none">
-                          {patientCount}
-                        </span>
-                      </div>
 
-                      {/* Bottom card block: actions */}
-                      <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-dashed">
-                        <span className="text-[10px] text-muted-foreground italic">
-                          Clique para ver pacientes
-                        </span>
-                        <div className="flex gap-1">
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8 text-primary hover:bg-primary/10"
-                            onClick={(e) => openEdit(u, e)}
-                            title="Editar"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8 text-destructive hover:bg-destructive/10"
-                            onClick={(e) => { e.stopPropagation(); setDeleteCandidate(u); }}
-                            title="Excluir"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
+                        {/* Desktop Patient Coverage Bar + Count */}
+                        <div className="hidden md:flex items-center gap-2.5 min-w-0">
+                          <Progress value={barPct} className="h-1.5 flex-1" />
+                          <span className="font-mono text-xs font-semibold tabular-nums text-foreground w-10 text-right shrink-0">
+                            {patientCount.toLocaleString("pt-BR")}
+                          </span>
                         </div>
+                      </button>
+
+                      {/* Row Actions (Sibling buttons: valid HTML + clean keyboard tab order) */}
+                      <div className="flex items-center gap-1 shrink-0 md:w-[96px] md:justify-end">
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 text-muted-foreground hover:text-primary"
+                          onClick={(e) => openEdit(u, e)}
+                          title={`Editar ${u.name}`}
+                          aria-label={`Editar ${u.name}`}
+                        >
+                          <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                          onClick={() => setDeleteCandidate(u)}
+                          title={`Excluir ${u.name}`}
+                          aria-label={`Excluir ${u.name}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="hidden sm:inline-flex h-8 w-8 text-muted-foreground/60 group-hover:text-primary"
+                          onClick={() => setSelectedUnit(u)}
+                          title={`Ver pacientes de ${u.name}`}
+                          aria-label={`Ver pacientes de ${u.name}`}
+                        >
+                          <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                        </Button>
                       </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
           )}
         </div>
       </ScrollArea>
 
-      {/* ── Drawer/Modal: Pacientes da Unidade ── */}
-      <Dialog open={!!selectedUnit} onOpenChange={(o) => {
-        if (!o) {
-          setSelectedUnit(null);
-          setUnitPatientsSearch("");
-        }
-      }}>
-        <DialogContent className="max-w-lg max-h-[85vh] flex flex-col">
-          <DialogHeader className="shrink-0">
-            <DialogTitle className="text-primary flex items-center gap-2">
-              <Building className="w-4 h-4" />
-              {selectedUnit?.name}
-            </DialogTitle>
-            {selectedUnit?.address && (
-              <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
-                <MapPin className="w-3 h-3" />
-                {selectedUnit.address}
-              </p>
+      {/* Dialog: Linked Patients of Selected Unit */}
+      <Dialog
+        open={!!selectedUnit}
+        onOpenChange={(o) => {
+          if (!o) {
+            setSelectedUnit(null);
+            setUnitPatientsSearch("");
+          }
+        }}
+      >
+        <DialogContent className="max-w-xl h-[82vh] p-0 gap-0 flex flex-col overflow-hidden">
+          <DialogHeader className="px-6 py-4 bg-card border-b border-border shrink-0">
+            <div className="flex items-start justify-between gap-3 pr-6">
+              <div className="min-w-0">
+                <DialogTitle className="text-base font-semibold text-foreground truncate">
+                  {selectedUnit?.name}
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">
+                    {selectedUnit?.address || "Endereço não cadastrado"}
+                  </span>
+                </DialogDescription>
+              </div>
+              {selectedUnit && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 px-2.5 text-xs gap-1 shrink-0"
+                  onClick={() => openEdit(selectedUnit)}
+                >
+                  <Edit2 className="w-3 h-3" aria-hidden="true" />
+                  Editar
+                </Button>
+              )}
+            </div>
+
+            {!isLoadingUnitPatients && (
+              <div className="pt-3 flex items-center gap-2">
+                <div className="relative flex-1 min-w-0">
+                  <Search
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <Input
+                    placeholder="Buscar paciente nesta unidade..."
+                    aria-label="Buscar paciente nesta unidade"
+                    value={unitPatientsSearch}
+                    onChange={(e) => setUnitPatientsSearch(e.target.value)}
+                    className="pl-8 pr-8 h-9 text-xs bg-card"
+                  />
+                  {unitPatientsSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setUnitPatientsSearch("")}
+                      className="absolute right-0 top-0 h-9 w-9 flex items-center justify-center text-muted-foreground hover:text-foreground"
+                      aria-label="Limpar busca"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                <Badge variant="outline" className="text-xs font-medium tabular-nums shrink-0 gap-1">
+                  <Users className="w-3 h-3" aria-hidden="true" />
+                  {filteredUnitPatients.length}
+                </Badge>
+              </div>
             )}
           </DialogHeader>
 
-          {/* Summary badge */}
-          <div className="flex items-center gap-2 shrink-0">
-            <Badge variant="secondary" className="bg-primary/10 text-primary border-0 text-xs gap-1">
-              <Users className="w-3 h-3" />
-              {isLoadingUnitPatients ? "..." : unitPatients.length} paciente{unitPatients.length !== 1 ? "s" : ""} nesta unidade
-            </Badge>
-          </div>
-
-          {/* Search bar inside the modal */}
-          {!isLoadingUnitPatients && unitPatients.length > 0 && (
-            <div className="relative my-2 shrink-0">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-              <Input
-                placeholder="Buscar paciente nesta unidade..."
-                value={unitPatientsSearch}
-                onChange={(e) => setUnitPatientsSearch(e.target.value)}
-                className="pl-8 h-8 text-xs rounded-lg"
-              />
-            </div>
-          )}
-
-          {/* Patients List */}
-          <div className="flex-1 overflow-y-auto -mx-6 px-6">
+          <ScrollArea className="flex-1 min-h-0 bg-sheet-desk p-4">
             {isLoadingUnitPatients ? (
-              <div className="space-y-2 py-4">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <Skeleton key={i} className="h-14 w-full rounded-xl" />
+              <div className="space-y-2" aria-busy="true">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <Skeleton key={i} className="h-14 w-full rounded-md" />
                 ))}
               </div>
+            ) : isUnitPatientsError ? (
+              <div className="py-10 text-center space-y-2.5">
+                <AlertCircle className="w-5 h-5 text-destructive mx-auto" aria-hidden="true" />
+                <p className="text-xs text-muted-foreground">
+                  Não foi possível carregar as pacientes.
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => refetchUnitPatients()}
+                  className="gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  Tentar novamente
+                </Button>
+              </div>
             ) : filteredUnitPatients.length === 0 ? (
-              <div className="py-12 text-center text-muted-foreground">
-                <Users className="w-10 h-10 mx-auto opacity-30 mb-2" />
-                <p className="text-sm font-medium">Nenhum paciente encontrado</p>
-                <p className="text-xs mt-1">
-                  {unitPatientsSearch 
-                    ? "Tente mudar os termos da busca."
-                    : "Pacientes podem ser associados a esta unidade no cadastro."}
+              <div className="bg-sheet-paper border border-sheet-rule rounded-lg py-10 px-4 text-center">
+                <p className="text-sm font-medium text-foreground">
+                  Nenhuma paciente encontrada
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {unitPatientsSearch
+                    ? "Tente outro termo de busca."
+                    : "Pacientes vinculadas a esta unidade aparecerão aqui."}
                 </p>
               </div>
             ) : (
-              <div className="space-y-2 py-2">
-                {filteredUnitPatients.map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex items-center gap-3 p-3 rounded-xl bg-muted/30 border border-border/30 hover:bg-muted/50 transition-colors"
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                      <Users className="w-4 h-4 text-primary" />
-                    </div>
-                    <div className="flex-1 min-w-0">
+              <div className="bg-sheet-paper border border-sheet-rule rounded-lg divide-y divide-sheet-rule overflow-hidden">
+                {filteredUnitPatients.map((p, idx) => (
+                  <div key={p.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <p className="font-semibold text-sm truncate">{p.name}</p>
+                        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                          {idx + 1}.
+                        </span>
+                        <span className="text-sm font-medium text-foreground truncate">
+                          {p.name}
+                        </span>
                         {p.is_pregnant && (
-                          <Badge variant="outline" className="bg-rose-500/10 text-rose-600 border-rose-500/20 text-[9px] h-4 px-1 py-0 font-bold uppercase tracking-wider">
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] px-1.5 py-0 h-4 font-medium text-slot-overdue-accent bg-slot-overdue-bg border-slot-overdue-border"
+                          >
                             Gestante
                           </Badge>
                         )}
                         {p.risk_classification === "ALTO" && (
-                          <Badge variant="outline" className="bg-red-500/10 text-red-600 border-red-500/20 text-[9px] h-4 px-1 py-0 font-bold uppercase tracking-wider">
-                            Alto Risco
+                          <Badge variant="destructive" className="text-[10px] px-1.5 py-0 h-4 font-medium">
+                            Alto risco
                           </Badge>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 mt-0.5">
-                        {p.sus_card && (
-                          <span className="text-[10px] text-muted-foreground flex items-center gap-0.5 font-mono">
-                            <CreditCard className="w-2.5 h-2.5" />
-                            {p.sus_card}
-                          </span>
-                        )}
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-xs text-muted-foreground">
+                        <span className="font-mono">
+                          {p.sus_card ? `SUS ${p.sus_card}` : "Sem SUS"}
+                        </span>
                         {p.dob && (
-                          <span className="text-[10px] text-muted-foreground">
-                            Nasc: {formatDateBR(p.dob)}
-                          </span>
+                          <span className="tabular-nums">Nasc. {formatDateBR(p.dob)}</span>
                         )}
+                        {p.phone && <span className="font-mono">{p.phone}</span>}
                       </div>
                     </div>
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </ScrollArea>
         </DialogContent>
       </Dialog>
 
-      {/* Dialog for Edit/New Unit */}
+      {/* Create / Edit Unit Dialog */}
       <Dialog
         open={newOpen || !!editingUnit}
         onOpenChange={(open) => {
@@ -501,22 +743,18 @@ export default function HealthUnitsManager() {
         {renderFormDialog()}
       </Dialog>
 
-      {/* Confirmation Alert Dialog for Deletion */}
-      <AlertDialog
-        open={!!deleteCandidate}
-        onOpenChange={(o) => !o && setDeleteCandidate(null)}
-      >
+      {/* Delete Confirmation */}
+      <AlertDialog open={!!deleteCandidate} onOpenChange={(o) => !o && setDeleteCandidate(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir Unidade de Saúde?</AlertDialogTitle>
+            <AlertDialogTitle>Excluir unidade de saúde?</AlertDialogTitle>
             <AlertDialogDescription className="space-y-2">
               <p>
-                A unidade de saúde <strong>{deleteCandidate?.name}</strong> será removida permanentemente.
+                A unidade <strong>{deleteCandidate?.name}</strong> será removida permanentemente.
               </p>
               {candidatePatientCount > 0 && (
-                <div className="bg-destructive/10 border border-destructive/20 text-destructive text-xs rounded-lg p-3 font-semibold mt-2">
-                  Atenção: Existem {candidatePatientCount} paciente(s) vinculados a esta unidade.
-                  Eles não serão removidos, mas sua unidade de vinculação ficará em branco.
+                <div className="bg-slot-pending-bg border border-slot-pending-border text-slot-pending-accent text-xs rounded-lg p-3 font-medium">
+                  Atenção: há {candidatePatientCount} paciente(s) vinculada(s) a esta unidade. Elas não serão excluídas, mas ficarão sem PSF vinculado.
                 </div>
               )}
             </AlertDialogDescription>

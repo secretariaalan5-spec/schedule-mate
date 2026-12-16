@@ -147,19 +147,28 @@ export type Database = {
           address: string | null
           created_at: string
           id: string
+          implanon_link_enabled: boolean
+          implanon_token: string | null
           name: string
+          slug: string | null
         }
         Insert: {
           address?: string | null
           created_at?: string
           id?: string
+          implanon_link_enabled?: boolean
+          implanon_token?: string | null
           name: string
+          slug?: string | null
         }
         Update: {
           address?: string | null
           created_at?: string
           id?: string
+          implanon_link_enabled?: boolean
+          implanon_token?: string | null
           name?: string
+          slug?: string | null
         }
         Relationships: []
       }
@@ -172,6 +181,7 @@ export type Database = {
           expected_removal_at: string | null
           health_unit_id: string | null
           id: string
+          last_action_source: string | null
           lot: string | null
           lot_expiry: string | null
           notes: string | null
@@ -191,6 +201,7 @@ export type Database = {
           expected_removal_at?: string | null
           health_unit_id?: string | null
           id?: string
+          last_action_source?: string | null
           lot?: string | null
           lot_expiry?: string | null
           notes?: string | null
@@ -210,6 +221,7 @@ export type Database = {
           expected_removal_at?: string | null
           health_unit_id?: string | null
           id?: string
+          last_action_source?: string | null
           lot?: string | null
           lot_expiry?: string | null
           notes?: string | null

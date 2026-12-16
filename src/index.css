@@ -1,55 +1,74 @@
+/* Hallmark · checked: 2026-12-09 · genre: modern-minimal · scope: app
+ * floor: 0 FAIL · built: the project · redesign: polish · v2.0.0 */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 210 40% 98%;
-    --foreground: 215 25% 27%;
+    --background: 208 38% 95%;
+    --foreground: 222 35% 16%;
 
     --card: 0 0% 100%;
-    --card-foreground: 215 25% 27%;
+    --card-foreground: 222 35% 16%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 215 25% 27%;
+    --popover-foreground: 222 35% 16%;
 
-    --primary: 215 25% 27%;
+    --primary: 214 84% 36%;
     --primary-foreground: 0 0% 100%;
 
-    --header-background: 210 40% 98%;
-    --header-foreground: 215 25% 27%;
+    --header-background: 0 0% 100%;
+    --header-foreground: 222 35% 16%;
 
-    --secondary: 160 84% 39%;
+    --secondary: 196 80% 40%;
     --secondary-foreground: 0 0% 100%;
 
-    --muted: 214 32% 93%;
-    --muted-foreground: 215 16% 47%;
+    --tertiary: 199 70% 32%;
+    --tertiary-foreground: 0 0% 100%;
 
-    --accent: 160 84% 39%;
-    --accent-foreground: 0 0% 100%;
+    --muted: 208 30% 94%;
+    --muted-foreground: 215 16% 40%;
 
-    --destructive: 0 75% 42%;
+    --accent: 208 45% 93%;
+    --accent-foreground: 214 84% 30%;
+
+    --destructive: 0 72% 45%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 214 32% 85%;
-    --input: 214 32% 85%;
-    --ring: 215 25% 27%;
+    --border: 210 26% 85%;
+    --input: 210 26% 85%;
+    --ring: 214 84% 36%;
 
-    --radius: 0.75rem;
+    --radius: 0.5rem;
 
-    --sidebar-background: 215 25% 27%;
+    --sidebar-background: 214 80% 28%;
     --sidebar-foreground: 0 0% 100%;
     --sidebar-primary: 0 0% 100%;
-    --sidebar-primary-foreground: 215 25% 27%;
-    --sidebar-accent: 215 25% 20%;
+    --sidebar-primary-foreground: 214 80% 28%;
+    --sidebar-accent: 214 80% 22%;
     --sidebar-accent-foreground: 0 0% 100%;
-    --sidebar-border: 214 32% 85%;
+    --sidebar-border: 214 60% 36%;
     --sidebar-ring: 0 0% 100%;
 
-    --morning: 215 25% 27%;
+    --morning: 30 85% 45%;
     --morning-foreground: 0 0% 100%;
-    --afternoon: 160 84% 39%;
+    --afternoon: 214 84% 36%;
     --afternoon-foreground: 0 0% 100%;
+
+    --slot-printed-bg: 148 48% 93%;
+    --slot-printed-border: 148 36% 76%;
+    --slot-printed-accent: 152 60% 32%;
+    --slot-pending-bg: 46 88% 92%;
+    --slot-pending-border: 42 68% 74%;
+    --slot-pending-accent: 35 84% 34%;
+    --slot-overdue-bg: 0 72% 94%;
+    --slot-overdue-border: 0 56% 78%;
+    --slot-overdue-accent: 0 72% 45%;
+
+    --sheet-desk: 208 34% 93%;
+    --sheet-paper: 0 0% 100%;
+    --sheet-rule: 210 24% 84%;
   }
 
   .dark {
@@ -59,31 +78,47 @@
     --card-foreground: 210 40% 98%;
     --popover: 215 25% 10%;
     --popover-foreground: 210 40% 98%;
-    --primary: 215 25% 27%;
+    --primary: 214 84% 50%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 160 84% 39%;
+    --secondary: 196 80% 45%;
     --secondary-foreground: 0 0% 100%;
+    --tertiary: 199 70% 42%;
+    --tertiary-foreground: 0 0% 100%;
     --muted: 215 25% 20%;
     --muted-foreground: 215 16% 65%;
-    --accent: 160 84% 39%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 215 25% 20%;
+    --accent-foreground: 210 40% 98%;
     --destructive: 0 75% 42%;
     --destructive-foreground: 0 0% 100%;
     --border: 214 32% 30%;
     --input: 214 32% 30%;
-    --ring: 215 25% 27%;
+    --ring: 214 84% 50%;
     --sidebar-background: 215 25% 20%;
     --sidebar-foreground: 210 40% 98%;
-    --sidebar-primary: 215 25% 27%;
+    --sidebar-primary: 214 84% 50%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 215 25% 15%;
     --sidebar-accent-foreground: 210 40% 98%;
     --sidebar-border: 214 32% 30%;
-    --sidebar-ring: 215 25% 27%;
-    --morning: 215 25% 27%;
+    --sidebar-ring: 214 84% 50%;
+    --morning: 30 85% 45%;
     --morning-foreground: 0 0% 100%;
-    --afternoon: 160 84% 39%;
+    --afternoon: 214 84% 50%;
     --afternoon-foreground: 0 0% 100%;
+
+    --slot-printed-bg: 152 30% 15%;
+    --slot-printed-border: 152 30% 28%;
+    --slot-printed-accent: 154 58% 58%;
+    --slot-pending-bg: 42 32% 16%;
+    --slot-pending-border: 42 34% 28%;
+    --slot-pending-accent: 40 80% 62%;
+    --slot-overdue-bg: 0 32% 16%;
+    --slot-overdue-border: 0 36% 30%;
+    --slot-overdue-accent: 0 76% 64%;
+
+    --sheet-desk: 215 24% 10%;
+    --sheet-paper: 215 25% 13%;
+    --sheet-rule: 214 24% 24%;
   }
 }
 
@@ -91,12 +126,22 @@
   * {
     @apply border-border;
   }
+  html {
+    overflow-x: clip;
+  }
   body {
-    @apply bg-background text-foreground overflow-hidden selection:bg-primary/20;
+    @apply bg-background text-foreground font-sans overflow-x-clip overflow-y-hidden selection:bg-primary/20;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overscroll-behavior: none;
-    touch-action: pan-x pan-y;
+    touch-action: manipulation;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 
   /* Hide scrollbars for a clean native look but keep functionality */
@@ -124,7 +169,7 @@
 .occLow    { background-color: rgba(0, 109, 64, 0.1) !important; color: #006d40 !important; }
 .occMedium { background-color: rgba(217, 119, 6, 0.1) !important; color: #d97706 !important; }
 .occHigh   { background-color: rgba(239, 68, 68, 0.1) !important; color: #ef4444 !important; }
-.occFull   { background-color: rgba(108, 0, 41, 0.1) !important;  color: #6c0029 !important; }
+.occFull   { background-color: hsl(var(--primary) / 0.12) !important;  color: hsl(var(--primary)) !important; }
 
 .occLow[aria-selected="true"],
 .occMedium[aria-selected="true"],
@@ -162,12 +207,14 @@
 
 /* Custom Portal Clínico Utilities */
 @layer utilities {
-  .bg-primary-container { background-color: #0369a1; }
-  .text-on-primary { color: #ffffff; }
-  .border-outline-variant { border-color: #bae6fd; }
-  .bg-surface-container-low { background-color: #e0f2fe; }
-  .bg-surface-container-lowest { background-color: #ffffff; }
-  .text-on-surface-variant { color: #334155; }
+  .bg-primary-container { background-color: hsl(var(--sidebar-background)); }
+  .text-on-primary { color: hsl(var(--primary-foreground)); }
+  .border-outline-variant { border-color: hsl(var(--border)); }
+  .bg-surface-container { background-color: hsl(var(--muted)); }
+  .bg-surface-container-low { background-color: hsl(var(--muted)); }
+  .bg-surface-container-lowest { background-color: hsl(var(--card)); }
+  .text-on-surface { color: hsl(var(--foreground)); }
+  .text-on-surface-variant { color: hsl(var(--muted-foreground)); }
   
   .text-display-lg { font-size: 30px; line-height: 36px; letter-spacing: -0.02em; font-weight: 700; }
   .text-label-bold { font-size: 11px; line-height: 16px; letter-spacing: 0.05em; font-weight: 700; }
@@ -183,13 +230,40 @@
   .gap-margin-md { gap: 20px; }
   .mb-margin-md { margin-bottom: 20px; }
 
-  .bg-secondary-fixed { background-color: #7dd3fc; }
-  .text-primary-fixed-dim { color: #0284c7; }
-  .bg-on-secondary-container\/10 { background-color: rgba(3, 105, 161, 0.1); }
-  .text-on-secondary-container { color: #0369a1; }
-  .border-primary-fixed-dim { border-color: #bae6fd; }
-  .text-error { color: #dc2626; }
-  .bg-primary\/5 { background-color: rgba(3, 105, 161, 0.05); }
+  .bg-secondary-fixed { background-color: hsl(var(--secondary) / 0.45); }
+  .text-primary-fixed-dim { color: hsl(var(--primary)); }
+  .bg-on-secondary-container\/10 { background-color: hsl(var(--primary) / 0.1); }
+  .text-on-secondary-container { color: hsl(var(--primary)); }
+  .border-primary-fixed-dim { border-color: hsl(var(--border)); }
+  .text-error { color: hsl(var(--destructive)); }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  .a4-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    max-width: none !important;
+    min-height: auto !important;
+    padding: 0 !important;
+  }
+}
+
+@keyframes login-enter {
+  from { opacity: 0; transform: translate3d(0, 12px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.login-motion-enter { animation: login-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .login-motion-enter {
+    animation: none !important;
+  }
 }
 
 

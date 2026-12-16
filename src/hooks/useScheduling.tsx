@@ -38,7 +38,23 @@ export interface Appointment {
 export function useScheduling() {
   const queryClient = useQueryClient();
   const { data: shifts = DEFAULT_SHIFTS } = useShifts();
-  const [selectedDate, setSelectedDate] = useState<string>(() => toLocalDateKey(new Date()) ?? "");
+  const [selectedDate, setSelectedDateState] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      const fromUrl = new URLSearchParams(window.location.search).get("date");
+      const validFromUrl = validLocalDateKeyOrNull(fromUrl);
+      if (validFromUrl) return validFromUrl;
+    }
+    return toLocalDateKey(new Date()) ?? "";
+  });
+
+  const setSelectedDate = (nextDate: string) => {
+    setSelectedDateState(nextDate);
+    if (typeof window !== "undefined" && validLocalDateKeyOrNull(nextDate)) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("date", nextDate);
+      window.history.replaceState({}, "", url.toString());
+    }
+  };
 
   // Query: Appointment counts per date (used for calendar occupancy heatmap)
   // Uses a database view that does GROUP BY on the server — much faster than downloading every row
@@ -66,7 +82,7 @@ export function useScheduling() {
   const appointmentDates = Object.keys(appointmentCounts);
 
   // Query: Appointments for selectedDate
-  const { data: appointments = [], isLoading: loading } = useQuery({
+  const { data: appointments = [], isLoading: loading, isError } = useQuery({
     queryKey: ["appointments", selectedDate],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -77,7 +93,7 @@ export function useScheduling() {
       if (error) {
         console.error("Erro ao carregar agendamentos:", error);
         toast.error("Não foi possível carregar a agenda");
-        return [];
+        throw error;
       }
       return ((data as any[]) || []).map((appointment) => ({
         ...appointment,
@@ -133,7 +149,17 @@ export function useScheduling() {
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
       queryClient.invalidateQueries({ queryKey: ["appointmentCounts"] });
     },
-    onError: (error) => toast.error("Erro: " + error.message)
+    onError: (error: any) => {
+      const msg = String(error?.message || "");
+      const code = String(error?.code || "");
+      if (code === "23505" || msg.toLowerCase().includes("duplicate key") || msg.toLowerCase().includes("unique constraint")) {
+        toast.error("Esta vaga acabou de ser ocupada por outro atendimento. Escolha outra vaga livre.");
+        queryClient.invalidateQueries({ queryKey: ["appointments"] });
+        queryClient.invalidateQueries({ queryKey: ["appointmentCounts"] });
+        return;
+      }
+      toast.error("Erro ao agendar: " + (msg || "tente novamente"));
+    }
   });
 
   const updateAppointmentMutation = useMutation({
@@ -145,7 +171,17 @@ export function useScheduling() {
       toast.success("Consulta atualizada");
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
     },
-    onError: (error) => toast.error("Erro: " + error.message)
+    onError: (error: any) => {
+      const msg = String(error?.message || "");
+      const code = String(error?.code || "");
+      if (code === "23505" || msg.toLowerCase().includes("duplicate key") || msg.toLowerCase().includes("unique constraint")) {
+        toast.error("Esta vaga acabou de ser ocupada por outro atendimento. Escolha outra vaga livre.");
+        queryClient.invalidateQueries({ queryKey: ["appointments"] });
+        queryClient.invalidateQueries({ queryKey: ["appointmentCounts"] });
+        return;
+      }
+      toast.error("Erro ao agendar: " + (msg || "tente novamente"));
+    }
   });
 
   const updateAppointmentTimeMutation = useMutation({
@@ -157,7 +193,17 @@ export function useScheduling() {
       toast.success("Horário atualizado");
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
     },
-    onError: (error) => toast.error("Erro: " + error.message)
+    onError: (error: any) => {
+      const msg = String(error?.message || "");
+      const code = String(error?.code || "");
+      if (code === "23505" || msg.toLowerCase().includes("duplicate key") || msg.toLowerCase().includes("unique constraint")) {
+        toast.error("Esta vaga acabou de ser ocupada por outro atendimento. Escolha outra vaga livre.");
+        queryClient.invalidateQueries({ queryKey: ["appointments"] });
+        queryClient.invalidateQueries({ queryKey: ["appointmentCounts"] });
+        return;
+      }
+      toast.error("Erro ao agendar: " + (msg || "tente novamente"));
+    }
   });
 
   const removeAppointmentMutation = useMutation({
@@ -170,7 +216,17 @@ export function useScheduling() {
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
       queryClient.invalidateQueries({ queryKey: ["appointmentCounts"] });
     },
-    onError: (error) => toast.error("Erro: " + error.message)
+    onError: (error: any) => {
+      const msg = String(error?.message || "");
+      const code = String(error?.code || "");
+      if (code === "23505" || msg.toLowerCase().includes("duplicate key") || msg.toLowerCase().includes("unique constraint")) {
+        toast.error("Esta vaga acabou de ser ocupada por outro atendimento. Escolha outra vaga livre.");
+        queryClient.invalidateQueries({ queryKey: ["appointments"] });
+        queryClient.invalidateQueries({ queryKey: ["appointmentCounts"] });
+        return;
+      }
+      toast.error("Erro ao agendar: " + (msg || "tente novamente"));
+    }
   });
 
   const addAppointment = async (slot: number, date: string, patientId: string, reason: string, type: string = "NORMAL", scheduleTime?: string) => {
@@ -219,7 +275,7 @@ export function useScheduling() {
   };
 
   return {
-    selectedDate, setSelectedDate, appointments, loading,
+    selectedDate, setSelectedDate, appointments, loading, isError,
     appointmentDates, appointmentCounts,
     addAppointment, updateAppointment, removeAppointment,
     getPatientHistory,
@@ -233,5 +289,6 @@ export function formatDateBR(dateStr: string | null | undefined) {
 }
 
 export function formatDateFull(dateStr: string | null | undefined) {
-  return formatValidLocalDate(dateStr, "EEEE, dd 'de' MMMM 'de' yyyy", dateStr || "—", { locale: ptBR });
+  const formatted = formatValidLocalDate(dateStr, "EEEE, dd 'de' MMMM 'de' yyyy", dateStr || "—", { locale: ptBR });
+  return formatted ? formatted.charAt(0).toUpperCase() + formatted.slice(1) : "—";
 }

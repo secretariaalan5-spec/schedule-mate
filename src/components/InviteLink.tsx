@@ -2,6 +2,16 @@ import { useState, useEffect, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Copy, UserPlus, Check, UserCheck, UserX, Trash2, Users } from "lucide-react";
@@ -30,6 +40,7 @@ export default function InviteLink({ trigger, open: openProp, onOpenChange }: In
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(false);
   const [internalOpen, setInternalOpen] = useState(false);
+  const [removeMemberId, setRemoveMemberId] = useState<string | null>(null);
   const open = openProp ?? internalOpen;
   const setOpen = onOpenChange ?? setInternalOpen;
 
@@ -98,8 +109,10 @@ export default function InviteLink({ trigger, open: openProp, onOpenChange }: In
     }
   };
 
-  const handleRemove = async (id: string) => {
-    if (!window.confirm("Remover este membro da equipe?")) return;
+  const confirmRemove = async () => {
+    if (!removeMemberId) return;
+    const id = removeMemberId;
+    setRemoveMemberId(null);
     const { error } = await supabase
       .from("team_members")
       .delete()
@@ -115,10 +128,26 @@ export default function InviteLink({ trigger, open: openProp, onOpenChange }: In
 
   const statusBadge = (status: string) => {
     switch (status) {
-      case "pending": return <Badge variant="outline" className="text-yellow-600 border-yellow-400 bg-yellow-50">Pendente</Badge>;
-      case "approved": return <Badge variant="outline" className="text-green-600 border-green-400 bg-green-50">Aprovado</Badge>;
-      case "rejected": return <Badge variant="outline" className="text-red-600 border-red-400 bg-red-50">Rejeitado</Badge>;
-      default: return null;
+      case "pending":
+        return (
+          <Badge variant="outline" className="text-slot-pending-accent border-slot-pending-border bg-slot-pending-bg">
+            Pendente
+          </Badge>
+        );
+      case "approved":
+        return (
+          <Badge variant="outline" className="text-slot-printed-accent border-slot-printed-border bg-slot-printed-bg">
+            Aprovado
+          </Badge>
+        );
+      case "rejected":
+        return (
+          <Badge variant="outline" className="text-slot-overdue-accent border-slot-overdue-border bg-slot-overdue-bg">
+            Rejeitado
+          </Badge>
+        );
+      default:
+        return null;
     }
   };
 
@@ -173,7 +202,7 @@ export default function InviteLink({ trigger, open: openProp, onOpenChange }: In
                         </Button>
                       </>
                     )}
-                    <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => handleRemove(m.id)} title="Remover">
+                    <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => setRemoveMemberId(m.id)} title="Remover">
                       <Trash2 className="w-3 h-3" />
                     </Button>
                   </div>
@@ -183,6 +212,26 @@ export default function InviteLink({ trigger, open: openProp, onOpenChange }: In
           )}
         </div>
       </DialogContent>
+
+      <AlertDialog open={!!removeMemberId} onOpenChange={(isOpen) => { if (!isOpen) setRemoveMemberId(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remover membro da equipe?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta ação revogará o acesso deste participante ao sistema.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmRemove}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Remover
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }

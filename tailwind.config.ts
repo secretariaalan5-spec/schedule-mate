@@ -19,6 +19,10 @@ export default {
 
     },
     extend: {
+      fontFamily: {
+        sans: ['"IBM Plex Sans"', "system-ui", "sans-serif"],
+        mono: ['"IBM Plex Mono"', "ui-monospace", "monospace"],
+      },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
@@ -32,6 +36,10 @@ export default {
         secondary: {
           DEFAULT: "hsl(var(--secondary))",
           foreground: "hsl(var(--secondary-foreground))",
+        },
+        tertiary: {
+          DEFAULT: "hsl(var(--tertiary))",
+          foreground: "hsl(var(--tertiary-foreground))",
         },
         destructive: {
           DEFAULT: "hsl(var(--destructive))",
@@ -64,6 +72,22 @@ export default {
         afternoon: {
           DEFAULT: "hsl(var(--afternoon))",
           foreground: "hsl(var(--afternoon-foreground))",
+        },
+        slot: {
+          "printed-bg": "hsl(var(--slot-printed-bg))",
+          "printed-border": "hsl(var(--slot-printed-border))",
+          "printed-accent": "hsl(var(--slot-printed-accent))",
+          "pending-bg": "hsl(var(--slot-pending-bg))",
+          "pending-border": "hsl(var(--slot-pending-border))",
+          "pending-accent": "hsl(var(--slot-pending-accent))",
+          "overdue-bg": "hsl(var(--slot-overdue-bg))",
+          "overdue-border": "hsl(var(--slot-overdue-border))",
+          "overdue-accent": "hsl(var(--slot-overdue-accent))",
+        },
+        sheet: {
+          desk: "hsl(var(--sheet-desk))",
+          paper: "hsl(var(--sheet-paper))",
+          rule: "hsl(var(--sheet-rule))",
         },
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",

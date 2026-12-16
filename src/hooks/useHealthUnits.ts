@@ -7,6 +7,9 @@ export interface HealthUnit {
   id: string;
   name: string;
   address: string | null;
+  slug?: string | null;
+  implanon_token?: string | null;
+  implanon_link_enabled?: boolean;
   created_at?: string;
 }
 
@@ -40,7 +43,7 @@ export function useHealthUnits() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("health_units")
-        .select("id, name, address")
+        .select("id, name, address, slug, implanon_token, implanon_link_enabled")
         .order("name");
       if (error) {
         console.error("Erro ao carregar unidades de saúde:", error);
@@ -99,7 +102,7 @@ export function useHealthUnitsMutations() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: async ({ id, name, address }: { id: string; name: string; address: string | null }) => {
+    mutationFn: async ({ id, name, address, previousName }: { id: string; name: string; address: string | null; previousName?: string }) => {
       const { data, error } = await supabase
         .from("health_units")
         .update({ name, address })
@@ -107,6 +110,13 @@ export function useHealthUnitsMutations() {
         .select()
         .single();
       if (error) throw error;
+
+      if (previousName && previousName !== name) {
+        await supabase
+          .from("patients")
+          .update({ psf: name })
+          .eq("psf", previousName);
+      }
       return data;
     },
     onSuccess: () => {

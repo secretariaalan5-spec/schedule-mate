@@ -1,105 +1,163 @@
-import { CalendarDays, HandCoins, Syringe, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatValidLocalDate } from "@/lib/dateUtils";
-import { usePatientTimeline, type TimelineModule } from "@/hooks/usePatientTimeline";
+import { usePatientTimeline, type TimelineEvent, type TimelineModule } from "@/hooks/usePatientTimeline";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const MODULES: Record<TimelineModule, { label: string; icon: any; dot: string; chip: string }> = {
+const MODULE_META: Record<TimelineModule, { label: string; tagClass: string }> = {
   agenda: {
-    label: "Agenda",
-    icon: CalendarDays,
-    dot: "bg-primary",
-    chip: "bg-primary/10 text-primary border-primary/20",
+    label: "Consulta",
+    tagClass: "bg-primary/8 text-primary border-primary/20",
   },
   emprestimos: {
-    label: "Empréstimos",
-    icon: HandCoins,
-    dot: "bg-amber-500",
-    chip: "bg-amber-500/10 text-amber-700 border-amber-500/20",
+    label: "Empréstimo",
+    tagClass: "bg-slot-pending-bg text-slot-pending-accent border-slot-pending-border",
   },
   implanon: {
     label: "Implanon",
-    icon: Syringe,
-    dot: "bg-secondary",
-    chip: "bg-secondary/10 text-secondary border-secondary/20",
+    tagClass: "bg-slot-printed-bg text-slot-printed-accent border-slot-printed-border",
   },
 };
 
+const STATUS_LABELS: Record<string, string> = {
+  pending: "Pendente",
+  released: "Liberado",
+  applied: "Aplicado",
+  removed: "Retirado",
+  active: "Ativo",
+  returned: "Devolvido",
+  overdue: "Vencido",
+  printed: "Impresso",
+  NORMAL: "Normal",
+  RETORNO: "Retorno",
+};
+
+function formatStatus(status: string | null): string | null {
+  if (!status) return null;
+  return STATUS_LABELS[status] ?? status;
+}
 
 interface Props {
   patientId?: string;
+  moduleFilter?: "all" | TimelineModule;
+  eventsOverride?: TimelineEvent[];
+  isLoadingOverride?: boolean;
   className?: string;
 }
 
-export default function PatientTimeline({ patientId, className }: Props) {
-  const { data, isLoading } = usePatientTimeline(patientId);
+export default function PatientTimeline({
+  patientId,
+  moduleFilter = "all",
+  eventsOverride,
+  isLoadingOverride,
+  className,
+}: Props) {
+  const query = usePatientTimeline(eventsOverride ? undefined : patientId);
+  const isLoading = isLoadingOverride ?? query.isLoading;
+  const rawEvents = eventsOverride ?? query.data ?? [];
 
-  if (!patientId) {
+  const events =
+    moduleFilter === "all"
+      ? rawEvents
+      : rawEvents.filter((ev) => ev.module === moduleFilter);
+
+  if (!patientId && !eventsOverride) {
     return (
-      <p className="text-sm text-muted-foreground py-6 text-center">
-        Selecione uma paciente para ver o prontuário.
+      <p className="text-sm text-muted-foreground py-8 text-center">
+        Selecione uma paciente para ver o histórico clínico.
       </p>
     );
   }
 
   if (isLoading) {
     return (
-      <div className={cn("space-y-3", className)}>
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-16 w-full rounded-xl" />
+      <div className={cn("space-y-2 py-3", className)} aria-busy="true">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-11 w-full rounded" />
         ))}
       </div>
     );
   }
 
-  const events = data ?? [];
   if (events.length === 0) {
+    const emptyText =
+      moduleFilter === "agenda"
+        ? "Nenhuma consulta registrada para esta paciente."
+        : moduleFilter === "implanon"
+        ? "Nenhum registro de Implanon para esta paciente."
+        : moduleFilter === "emprestimos"
+        ? "Nenhum empréstimo de glicosímetro para esta paciente."
+        : "Nenhum atendimento registrado neste prontuário.";
+
     return (
-      <p className="text-sm text-muted-foreground py-6 text-center">
-        Nenhum registro no prontuário desta paciente ainda.
+      <p className="text-sm text-muted-foreground py-10 text-center">
+        {emptyText}
       </p>
     );
   }
 
   return (
-    <ol className={cn("relative pl-6", className)}>
-      <span className="absolute left-[7px] top-2 bottom-2 w-px bg-border" aria-hidden />
-      {events.map((ev) => {
-        const mod = MODULES[ev.module] ?? MODULES.agenda;
-        const Icon = mod.icon;
-        return (
-          <li key={`${ev.module}-${ev.id}`} className="relative pb-3 last:pb-0">
-            <span
-              className={cn(
-                "absolute -left-6 top-3 w-[13px] h-[13px] rounded-full ring-4 ring-background",
-                mod.dot,
-              )}
-              aria-hidden
-            />
-            <div className="rounded-xl border border-border bg-card p-3 shadow-sm">
+    <div className={cn("w-full", className)}>
+      {/* Subtle ledger column header */}
+      <div className="hidden sm:grid sm:grid-cols-[108px_92px_1fr_auto] gap-3 pb-2 border-b border-sheet-rule text-[11px] font-medium text-muted-foreground">
+        <span>Data</span>
+        <span>Serviço</span>
+        <span>Descrição</span>
+        <span className="text-right">Situação</span>
+      </div>
 
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Icon className="w-4 h-4 text-muted-foreground shrink-0" />
-                  <span className="font-semibold text-sm text-foreground truncate">{ev.title}</span>
-                </div>
-                <span className={cn("text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border", mod.chip)}>
+      <div className="divide-y divide-sheet-rule/80">
+        {events.map((ev) => {
+          const mod = MODULE_META[ev.module] ?? MODULE_META.agenda;
+          const statusLabel = formatStatus(ev.status);
+
+          return (
+            <div
+              key={`${ev.module}-${ev.id}`}
+              className="py-3 grid grid-cols-1 sm:grid-cols-[108px_92px_1fr_auto] gap-1.5 sm:gap-3 items-baseline"
+            >
+              {/* Date & Time */}
+              <div className="flex sm:flex-col items-baseline gap-2 sm:gap-0">
+                <span className="font-mono text-xs font-medium tabular-nums text-foreground">
+                  {formatValidLocalDate(ev.event_date, "dd/MM/yyyy")}
+                </span>
+                {ev.event_time && (
+                  <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    {ev.event_time}
+                  </span>
+                )}
+              </div>
+
+              {/* Service */}
+              <div>
+                <span className={cn("inline-block text-[11px] font-medium px-2 py-0.5 rounded border", mod.tagClass)}>
                   {mod.label}
                 </span>
               </div>
-              <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
-                <span className="flex items-center gap-1">
-                  <Clock className="w-3 h-3" />
-                  {formatValidLocalDate(ev.event_date, "dd/MM/yyyy")}
-                  {ev.event_time ? ` · ${ev.event_time}` : ""}
-                </span>
-                {ev.status && <span className="capitalize">{ev.status}</span>}
+
+              {/* Description */}
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground leading-snug">
+                  {ev.title}
+                </p>
+                {ev.detail && (
+                  <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+                    {ev.detail}
+                  </p>
+                )}
               </div>
-              {ev.detail && <p className="mt-1.5 text-xs text-foreground/80">{ev.detail}</p>}
+
+              {/* Status */}
+              <div className="sm:text-right">
+                {statusLabel && (
+                  <span className="inline-block text-xs font-medium text-foreground/80">
+                    {statusLabel}
+                  </span>
+                )}
+              </div>
             </div>
-          </li>
-        );
-      })}
-    </ol>
+          );
+        })}
+      </div>
+    </div>
   );
 }

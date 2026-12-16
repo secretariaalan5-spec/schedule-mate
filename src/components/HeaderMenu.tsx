@@ -22,7 +22,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import InviteLink from "@/components/InviteLink";
 import ImportExport from "@/components/ImportExport";
-import HealthUnitManager from "@/components/HealthUnitManager";
+import HealthUnitsManager from "@/components/HealthUnitsManager";
 import { useEffect } from "react";
 
 interface HeaderMenuProps {
@@ -127,15 +127,9 @@ export default function HeaderMenu({ onImportComplete }: HeaderMenuProps) {
 
           {/* Health Units dialog */}
           <Dialog open={healthUnitsOpen} onOpenChange={setHealthUnitsOpen}>
-            <DialogContent className="max-w-2xl max-h-[80vh] flex flex-col p-0">
-              <DialogHeader className="px-6 pt-6 pb-2 border-b shrink-0">
-                <DialogTitle className="flex items-center gap-2 text-primary">
-                  <Building2 className="w-5 h-5" />
-                  Unidades de Saúde (PSF / UBS)
-                </DialogTitle>
-              </DialogHeader>
-              <div className="flex-1 overflow-hidden">
-                <HealthUnitManager />
+            <DialogContent className="max-w-4xl h-[84vh] flex flex-col p-0 overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+                <HealthUnitsManager />
               </div>
             </DialogContent>
           </Dialog>

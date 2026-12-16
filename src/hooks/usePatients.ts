@@ -7,14 +7,21 @@ import { validLocalDateKeyOrNull } from "@/lib/dateUtils";
 
 const PAGE_SIZE = 50;
 
-export type PatientsFilter = "all" | "incomplete" | "no_sus" | "no_dob" | "no_psf";
+export type PatientsFilter =
+  | "all"
+  | "incomplete"
+  | "no_sus"
+  | "no_cpf"
+  | "no_dob"
+  | "no_phone"
+  | "no_psf";
 
-export function usePatients(search: string, filter: PatientsFilter = "all") {
+export function usePatients(search: string, filter: PatientsFilter = "all", psfFilter: string = "all") {
   const queryClient = useQueryClient();
 
   // Cursor-based pagination via range(). Loads PAGE_SIZE rows at a time.
   const patientsQuery = useInfiniteQuery({
-    queryKey: ["patients", search, filter],
+    queryKey: ["patients", search, filter, psfFilter],
     initialPageParam: 0,
     queryFn: async ({ pageParam = 0 }) => {
       const from = (pageParam as number) * PAGE_SIZE;
@@ -25,14 +32,22 @@ export function usePatients(search: string, filter: PatientsFilter = "all") {
         .order("name")
         .range(from, to);
 
+      if (psfFilter && psfFilter !== "all") {
+        query = query.eq("psf", psfFilter);
+      }
+
       if (filter === "incomplete") {
-        query = query.or("sus_card.is.null,dob.is.null,psf.is.null");
+        query = query.or("sus_card.is.null,sus_card.eq.,dob.is.null,psf.is.null,psf.eq.");
       } else if (filter === "no_sus") {
-        query = query.is("sus_card", null);
+        query = query.or("sus_card.is.null,sus_card.eq.");
+      } else if (filter === "no_cpf") {
+        query = query.or("cpf.is.null,cpf.eq.");
       } else if (filter === "no_dob") {
         query = query.is("dob", null);
+      } else if (filter === "no_phone") {
+        query = query.or("phone.is.null,phone.eq.");
       } else if (filter === "no_psf") {
-        query = query.is("psf", null);
+        query = query.or("psf.is.null,psf.eq.");
       }
 
       if (search) {
@@ -42,7 +57,10 @@ export function usePatients(search: string, filter: PatientsFilter = "all") {
           const orParts = [
             `name.ilike.%${safe}%`,
             `sus_card.ilike.%${safe}%`,
-            `psf.ilike.%${safe}%`
+            `cpf.ilike.%${safe}%`,
+            `phone.ilike.%${safe}%`,
+            `psf.ilike.%${safe}%`,
+            `acs.ilike.%${safe}%`
           ];
 
           // Try to match Brazilian date DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
@@ -94,7 +112,7 @@ export function usePatients(search: string, filter: PatientsFilter = "all") {
       if (error) {
         console.error("Erro ao carregar pacientes:", error);
         toast.error("Não foi possível carregar pacientes");
-        return [];
+        throw error;
       }
       return (data as Patient[]).map((patient) => ({
         ...patient,
@@ -112,17 +130,29 @@ export function usePatients(search: string, filter: PatientsFilter = "all") {
   const totalStatsQuery = useQuery({
     queryKey: ["patients-stats"],
     queryFn: async () => {
-      const [totalRes, susRes, dobRes, psfRes] = await Promise.all([
+      const [totalRes, noSusRes, noCpfRes, dobRes, phoneRes, psfRes, incompleteRes] = await Promise.all([
         supabase.from("patients").select("*", { count: "exact", head: true }),
-        supabase.from("patients").select("*", { count: "exact", head: true }).not("sus_card", "is", null),
+        supabase.from("patients").select("*", { count: "exact", head: true }).or("sus_card.is.null,sus_card.eq."),
+        supabase.from("patients").select("*", { count: "exact", head: true }).or("cpf.is.null,cpf.eq."),
         supabase.from("patients").select("*", { count: "exact", head: true }).is("dob", null),
-        supabase.from("patients").select("*", { count: "exact", head: true }).is("psf", null),
+        supabase.from("patients").select("*", { count: "exact", head: true }).or("phone.is.null,phone.eq."),
+        supabase.from("patients").select("*", { count: "exact", head: true }).or("psf.is.null,psf.eq."),
+        supabase
+          .from("patients")
+          .select("*", { count: "exact", head: true })
+          .or("sus_card.is.null,sus_card.eq.,dob.is.null,psf.is.null,psf.eq."),
       ]);
+      const total = totalRes.count || 0;
+      const withoutSus = noSusRes.count || 0;
       return {
-        total: totalRes.count || 0,
-        withSus: susRes.count || 0,
+        total,
+        withSus: Math.max(0, total - withoutSus),
+        withoutSus,
+        withoutCpf: noCpfRes.count || 0,
         withoutDob: dobRes.count || 0,
+        withoutPhone: phoneRes.count || 0,
         withoutPsf: psfRes.count || 0,
+        incomplete: incompleteRes.count || 0,
       };
     },
     staleTime: 1000 * 60 * 30, // 30 min
@@ -226,10 +256,21 @@ export function usePatients(search: string, filter: PatientsFilter = "all") {
   return {
     patients,
     isLoading: patientsQuery.isLoading,
+    isError: patientsQuery.isError,
+    refetch: patientsQuery.refetch,
     isFetchingNextPage: patientsQuery.isFetchingNextPage,
     hasNextPage: !!patientsQuery.hasNextPage,
     fetchNextPage: patientsQuery.fetchNextPage,
-    stats: totalStatsQuery.data || { total: 0, withSus: 0, withoutDob: 0, withoutPsf: 0 },
+    stats: totalStatsQuery.data || {
+      total: 0,
+      withSus: 0,
+      withoutSus: 0,
+      withoutCpf: 0,
+      withoutDob: 0,
+      withoutPhone: 0,
+      withoutPsf: 0,
+      incomplete: 0,
+    },
     addPatient: addPatientMutation.mutateAsync,
     updatePatient: updatePatientMutation.mutateAsync,
     deletePatient: deletePatientMutation.mutateAsync,

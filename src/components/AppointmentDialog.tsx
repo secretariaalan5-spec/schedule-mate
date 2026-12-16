@@ -11,11 +11,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { AlertTriangle, CalendarClock } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, History, UserPlus, X } from "lucide-react";
 import type { Patient, Appointment } from "@/hooks/useScheduling";
 import { formatDateBR } from "@/hooks/useScheduling";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { syncPatientRegistry } from "@/lib/patientRegistry";
+import { syncPatientRegistry, resolveOrCreatePatient, normalizePatientName } from "@/lib/patientRegistry";
 import { usePatients } from "@/hooks/usePatients";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useHealthUnits } from "@/hooks/useHealthUnits";
@@ -33,8 +34,30 @@ interface Props {
   onAdd: (slot: number, date: string, patientId: string, reason: string, type: string, scheduleTime?: string) => Promise<boolean>;
   onPatientsChanged: () => void;
   editAppointment?: Appointment | null;
-  onUpdate?: (id: string, updates: { reason?: string; type?: string; schedule_time?: string; patient_id?: string }) => void;
+  onUpdate?: (id: string, updates: { reason?: string; type?: string; schedule_time?: string; patient_id?: string; printed?: boolean }) => void;
   preselectedPatient?: Patient | null;
+}
+
+interface LastAppointmentInfo {
+  id: string;
+  date: string;
+  schedule_time: string | null;
+  type: string;
+  reason: string | null;
+  slot: number;
+}
+
+function formatRelativeDays(dateStr: string): string | null {
+  const target = parseValidLocalDate(dateStr);
+  if (!target) return null;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((today.getTime() - target.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDays === 0) return "hoje";
+  if (diffDays === 1) return "ontem";
+  if (diffDays > 1) return `há ${diffDays} dias`;
+  if (diffDays === -1) return "amanhã";
+  return `em ${Math.abs(diffDays)} dias`;
 }
 
 export default function AppointmentDialog({ open, onClose, slot, date, variant, defaultTime, title, onAdd, onPatientsChanged, editAppointment, onUpdate, preselectedPatient }: Props) {
@@ -57,29 +80,67 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
   const [showResults, setShowResults] = useState(false);
   const [activeSearchField, setActiveSearchField] = useState<"name" | "susCard" | "dob" | null>(null);
   const [patientMonthAppointments, setPatientMonthAppointments] = useState<Appointment[]>([]);
+  const [lastAppointment, setLastAppointment] = useState<LastAppointmentInfo | null>(null);
+  const [loadingLastAppointment, setLoadingLastAppointment] = useState(false);
+  const [lastDateByPatientId, setLastDateByPatientId] = useState<Record<string, string>>({});
   const [activeIndex, setActiveIndex] = useState(0);
   const [monthPatientIds, setMonthPatientIds] = useState<Set<string>>(new Set());
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const lastLookupRef = useRef(0);
   const { data: healthUnits = [] } = useHealthUnits();
 
-  // When a patient is selected, check for existing appointments this month
-  const checkMonthAppointments = useCallback(async (patientId: string) => {
-    if (!parseValidLocalDate(date)) return;
-    const monthStart = date.substring(0, 7) + "-01";
-    const month = parseInt(date.substring(5, 7));
-    const year = parseInt(date.substring(0, 4));
-    const lastDay = new Date(year, month, 0).getDate();
-    const monthEnd = date.substring(0, 7) + "-" + String(lastDay).padStart(2, "0");
+  // When a patient is selected, check for existing appointments this month and latest appointment overall
+  const checkPatientHistory = useCallback(async (patientId: string) => {
+    const requestId = ++lastLookupRef.current;
+    setLoadingLastAppointment(true);
 
-    const { data } = await supabase
-      .from("appointments")
-      .select("*, patients(*)")
-      .eq("patient_id", patientId)
-      .gte("date", monthStart)
-      .lte("date", monthEnd)
-      .order("date");
-    setPatientMonthAppointments((data as any) || []);
-  }, [date]);
+    const queries: Promise<void>[] = [];
+
+    if (parseValidLocalDate(date)) {
+      const monthStart = date.substring(0, 7) + "-01";
+      const month = parseInt(date.substring(5, 7));
+      const year = parseInt(date.substring(0, 4));
+      const lastDay = new Date(year, month, 0).getDate();
+      const monthEnd = date.substring(0, 7) + "-" + String(lastDay).padStart(2, "0");
+
+      queries.push(
+        Promise.resolve(
+          supabase
+            .from("appointments")
+            .select("*, patients(*)")
+            .eq("patient_id", patientId)
+            .gte("date", monthStart)
+            .lte("date", monthEnd)
+            .order("date")
+        ).then(({ data }) => {
+          if (requestId !== lastLookupRef.current) return;
+          setPatientMonthAppointments((data as any) || []);
+        })
+      );
+    }
+
+    queries.push(
+      Promise.resolve(
+        supabase
+          .from("appointments")
+          .select("id, date, schedule_time, type, reason, slot")
+          .eq("patient_id", patientId)
+          .order("date", { ascending: false })
+          .limit(5)
+      ).then(({ data }) => {
+        if (requestId !== lastLookupRef.current) return;
+        const list = ((data as LastAppointmentInfo[]) || []).filter(
+          (a) => !editAppointment || a.id !== editAppointment.id
+        );
+        setLastAppointment(list[0] ?? null);
+      })
+    );
+
+    await Promise.all(queries);
+    if (requestId === lastLookupRef.current) {
+      setLoadingLastAppointment(false);
+    }
+  }, [date, editAppointment]);
 
   // ----- Draft persistence: restore on open (new appointments only) -----
   useEffect(() => {
@@ -97,7 +158,7 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
     setScheduleTime(draft.scheduleTime);
     setSelectedPatient(draft.selectedPatient);
     if (draft.name) setSearch(draft.name);
-    if (draft.selectedPatient) checkMonthAppointments(draft.selectedPatient.id);
+    if (draft.selectedPatient) checkPatientHistory(draft.selectedPatient.id);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -126,12 +187,12 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
       });
   }, [open, date]);
 
-  // Check month appointments if a patient is preselected
+  // Check history if a patient is preselected
   useEffect(() => {
     if (preselectedPatient && open) {
-      checkMonthAppointments(preselectedPatient.id);
+      checkPatientHistory(preselectedPatient.id);
     }
-  }, [preselectedPatient, open, checkMonthAppointments]);
+  }, [preselectedPatient, open, checkPatientHistory]);
 
   // Pre-fill when editing
   useEffect(() => {
@@ -144,13 +205,13 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
         setSusCard(pt.sus_card || "");
         setDob(pt.dob || "");
         setPsf(pt.psf || "");
-        checkMonthAppointments(pt.id);
+        checkPatientHistory(pt.id);
       }
       setReason(editAppointment.reason || "");
       setType(editAppointment.type || "NORMAL");
       setScheduleTime(editAppointment.schedule_time || defaultTime);
     }
-  }, [editAppointment, defaultTime, checkMonthAppointments]);
+  }, [editAppointment, defaultTime, checkPatientHistory]);
 
   const variantLabel = title;
 
@@ -171,6 +232,31 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
   }, [searchResults, effectiveSearch, isEditing]);
 
   useEffect(() => { setActiveIndex(0); }, [filtered]);
+
+  // Load latest appointment date for visible dropdown patients
+  useEffect(() => {
+    if (!open || filtered.length === 0) return;
+    let cancelled = false;
+    const ids = filtered.map((p) => p.id);
+    supabase
+      .from("appointments")
+      .select("patient_id, date")
+      .in("patient_id", ids)
+      .order("date", { ascending: false })
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        const map: Record<string, string> = {};
+        for (const row of data as { patient_id: string; date: string }[]) {
+          if (!map[row.patient_id]) {
+            map[row.patient_id] = row.date;
+          }
+        }
+        setLastDateByPatientId((prev) => ({ ...prev, ...map }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, filtered]);
 
   const calcAge = (dobStr: string | null) => {
     const d = parseValidLocalDate(dobStr);
@@ -204,10 +290,26 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
     setSearch(p.name);
     setShowResults(false);
     setActiveSearchField(null);
-    checkMonthAppointments(p.id);
+    checkPatientHistory(p.id);
+  };
+
+  const clearSelectedPatient = () => {
+    setSelectedPatient(null);
+    setName("");
+    setSusCard("");
+    setDob("");
+    setPsf("");
+    setSearch("");
+    setPatientMonthAppointments([]);
+    setLastAppointment(null);
+    setShowResults(false);
+    setActiveSearchField(null);
+    setTimeout(() => nameInputRef.current?.focus(), 0);
   };
 
   const renderSearchResults = (field: "name" | "susCard" | "dob") => {
+    // Once a patient is already linked, completing SUS/DOB edits their record instead of searching for a new patient
+    if (selectedPatient && field !== "name") return null;
     if (!showResults || activeSearchField !== field || !effectiveSearch) return null;
 
     return (
@@ -215,7 +317,9 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
         {isSearching ? (
           <div className="px-3 py-4 text-sm text-center text-muted-foreground">Buscando...</div>
         ) : filtered.length === 0 ? (
-          <div className="px-3 py-4 text-sm text-center text-muted-foreground">Paciente não encontrado. Ao salvar, um novo será criado.</div>
+          <div className="px-3 py-4 text-sm text-center text-muted-foreground">
+            Nenhuma paciente encontrada. Ao salvar, um novo cadastro será criado.
+          </div>
         ) : (
           filtered.map((p, idx) => {
             const age = calcAge(p.dob);
@@ -244,11 +348,18 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
                       </span>
                     )}
                   </div>
-                  {p.dob && (
-                    <span className="text-xs text-muted-foreground mt-0.5">
-                      Nasc: {formatDateBR(p.dob)}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                    {p.dob && (
+                      <span className="text-xs text-muted-foreground">
+                        Nasc: {formatDateBR(p.dob)}
+                      </span>
+                    )}
+                    {lastDateByPatientId[p.id] && (
+                      <span className="text-[11px] font-medium text-primary/90 tabular-nums">
+                        Última: {formatDateBR(lastDateByPatientId[p.id])}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 {p.sus_card && (
                   <span className="text-xs text-muted-foreground font-mono">{p.sus_card}</span>
@@ -277,17 +388,65 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
     }
   };
 
+  const psfOptions = useMemo(() => {
+    const names = healthUnits.map((u) => u.name);
+    if (psf && !names.some((n) => n.toUpperCase() === psf.trim().toUpperCase())) {
+      return [psf, ...names];
+    }
+    return names;
+  }, [healthUnits, psf]);
+
+  const resolvedPsfValue = useMemo(() => {
+    if (!psf) return "";
+    const exact = healthUnits.find((u) => u.name.toUpperCase() === psf.trim().toUpperCase());
+    return exact ? exact.name : psf;
+  }, [healthUnits, psf]);
+
+  const originalEditPsf = (editAppointment?.patients?.psf || "").trim().toUpperCase();
+  const hasPsfChangedInEdit =
+    isEditing &&
+    Boolean(resolvedPsfValue.trim()) &&
+    resolvedPsfValue.trim().toUpperCase() !== originalEditPsf;
+
   const handleSave = async () => {
     if (!name.trim()) return;
     setLoading(true);
 
+    const matchedUnit = healthUnits.find(
+      (u) => u.name.toUpperCase() === psf.trim().toUpperCase()
+    );
+    const normalizedPsf = matchedUnit?.name || psf.trim() || null;
+
     if (isEditing && onUpdate) {
-      const updates: any = {
+      const editPatientId = editAppointment?.patient_id || selectedPatient?.id;
+      const psfChanged =
+        Boolean(normalizedPsf) &&
+        normalizedPsf!.trim().toUpperCase() !== originalEditPsf;
+
+      if (editPatientId && normalizedPsf) {
+        await syncPatientRegistry(editPatientId, {
+          psf: normalizedPsf,
+          health_unit_id: matchedUnit?.id ?? null,
+        });
+      }
+      const updates: {
+        reason?: string | null;
+        type?: string;
+        schedule_time?: string;
+        printed?: boolean;
+      } = {
         reason: reason || null,
         type,
         schedule_time: scheduleTime,
       };
-      onUpdate(editAppointment!.id, updates);
+      if (psfChanged && editAppointment?.printed) {
+        updates.printed = false;
+      }
+      await onUpdate(editAppointment!.id, updates as any);
+      if (psfChanged && editAppointment?.printed) {
+        toast.info("Posto alterado — vaga marcada como Pendente (amarelo) para reimpressão.");
+      }
+      onPatientsChanged();
       setLoading(false);
       clearDraft();
       onClose();
@@ -296,26 +455,37 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
 
     let patientId = selectedPatient?.id;
 
-    if (!patientId || name.trim().toUpperCase() !== selectedPatient?.name.toUpperCase()) {
-      const { data, error } = await supabase.from("patients").insert({
-        name: name.trim().toUpperCase(),
-        sus_card: susCard || null,
-        dob: dob || null,
-        psf: psf || null,
-      }).select("id").single();
-
-      if (error) {
+    if (!patientId || normalizePatientName(name) !== normalizePatientName(selectedPatient?.name)) {
+      try {
+        const resolved = await resolveOrCreatePatient({
+          name,
+          sus_card: susCard || null,
+          dob: dob || null,
+          psf: normalizedPsf,
+        });
+        patientId = resolved.patientId;
+        if (matchedUnit?.id) {
+          await syncPatientRegistry(patientId, {
+            psf: normalizedPsf,
+            health_unit_id: matchedUnit.id,
+          });
+        }
+        if (resolved.reused) {
+          toast.info(`Cadastro existente vinculado: ${resolved.patientName}`);
+        }
+        onPatientsChanged();
+      } catch (err: any) {
+        toast.error("Erro ao cadastrar paciente: " + (err?.message || "tente novamente"));
         setLoading(false);
         return;
       }
-      patientId = data.id;
-      onPatientsChanged();
     } else {
-      // Cadastro único: alimenta a ficha da paciente sem apagar dados já existentes
+      // Cadastro único: alimenta a ficha da paciente (incluindo novo PSF/UBS) sem apagar dados existentes
       await syncPatientRegistry(patientId!, {
         sus_card: susCard,
         dob: dob,
-        psf: psf,
+        psf: normalizedPsf,
+        health_unit_id: matchedUnit?.id ?? null,
       });
       onPatientsChanged();
     }
@@ -337,6 +507,17 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
   // Filter out current appointment from month list
   const existingAppointments = patientMonthAppointments.filter(
     a => !editAppointment || a.id !== editAppointment.id
+  );
+
+  // Detect if user is completing/updating fields on an already-linked patient
+  const isCompletingSelectedPatient = Boolean(
+    selectedPatient &&
+    !isEditing &&
+    (
+      susCard.trim() !== (selectedPatient.sus_card || "").trim() ||
+      dob.trim() !== (selectedPatient.dob || "").trim() ||
+      resolvedPsfValue.trim().toUpperCase() !== (selectedPatient.psf || "").trim().toUpperCase()
+    )
   );
 
   return (
@@ -365,8 +546,67 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
             </div>
           )}
 
+          {/* Last appointment summary for selected patient */}
+          {selectedPatient && (
+            <div className="bg-muted/60 border border-border rounded-lg px-3 py-2.5 flex items-start gap-2.5">
+              <History className="w-4 h-4 text-primary mt-0.5 shrink-0" />
+              <div className="text-xs leading-relaxed min-w-0">
+                {loadingLastAppointment ? (
+                  <p className="text-muted-foreground">Consultando última data de atendimento...</p>
+                ) : lastAppointment ? (
+                  <>
+                    <p className="font-medium text-foreground">
+                      Última consulta:{" "}
+                      <span className="font-semibold text-primary tabular-nums">
+                        {formatDateBR(lastAppointment.date)}
+                      </span>
+                      {formatRelativeDays(lastAppointment.date) && (
+                        <span className="text-muted-foreground font-normal">
+                          {" "}({formatRelativeDays(lastAppointment.date)})
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-muted-foreground truncate">
+                      {lastAppointment.type === "RETORNO" ? "Retorno" : "Normal"}
+                      {lastAppointment.schedule_time ? ` · ${lastAppointment.schedule_time}` : ""}
+                      {lastAppointment.reason ? ` · ${lastAppointment.reason}` : ""}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-muted-foreground">
+                    Nenhuma consulta anterior registrada para esta paciente.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="space-y-1.5 relative">
-            <Label>Nome do Paciente</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label>Nome do Paciente</Label>
+              {!isEditing && selectedPatient && (
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                    <CheckCircle2 className="w-3 h-3" />
+                    Cadastro vinculado
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearSelectedPatient}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    <X className="w-3 h-3" />
+                    Trocar
+                  </button>
+                </div>
+              )}
+              {!isEditing && !selectedPatient && name.trim().length >= 2 && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                  <UserPlus className="w-3 h-3" />
+                  Novo cadastro
+                </span>
+              )}
+            </div>
             <Input
               ref={nameInputRef}
               placeholder="Pesquisar por nome, cartão SUS, nascimento ou PSF..."
@@ -377,13 +617,14 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
                 setSearch(val);
                 setActiveSearchField("name");
                 setShowResults(true);
-                if (!val) {
+                if (!val || (selectedPatient && normalizePatientName(val) !== normalizePatientName(selectedPatient.name))) {
                   setSelectedPatient(null);
                   setPatientMonthAppointments([]);
+                  setLastAppointment(null);
                 }
               }}
               onFocus={() => {
-                if (name) {
+                if (name && !selectedPatient) {
                   setSearch(name);
                   setActiveSearchField("name");
                   setShowResults(true);
@@ -397,6 +638,11 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
               disabled={isEditing}
             />
             {renderSearchResults("name")}
+            {isCompletingSelectedPatient && (
+              <p className="text-[11px] text-emerald-700">
+                Os dados preenchidos abaixo serão salvos na ficha já existente desta paciente (sem criar duplicidade).
+              </p>
+            )}
           </div>
 
           {!isEditing && (
@@ -404,18 +650,20 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5 relative">
                   <Label>Cartão SUS</Label>
-                  <Input 
-                    placeholder="Nº do cartão" 
-                    value={susCard} 
+                  <Input
+                    placeholder="Nº do cartão"
+                    value={susCard}
                     onChange={e => {
                       const val = e.target.value;
                       setSusCard(val);
-                      setSearch(val);
-                      setActiveSearchField("susCard");
-                      setShowResults(true);
-                    }} 
+                      if (!selectedPatient) {
+                        setSearch(val);
+                        setActiveSearchField("susCard");
+                        setShowResults(true);
+                      }
+                    }}
                     onFocus={() => {
-                      if (susCard) {
+                      if (susCard && !selectedPatient) {
                         setSearch(susCard);
                         setActiveSearchField("susCard");
                         setShowResults(true);
@@ -430,18 +678,20 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
                 </div>
                 <div className="space-y-1.5 relative">
                   <Label>Data de Nascimento</Label>
-                  <Input 
-                    type="date" 
-                    value={dob} 
+                  <Input
+                    type="date"
+                    value={dob}
                     onChange={e => {
                       const val = e.target.value;
                       setDob(val);
-                      setSearch(val);
-                      setActiveSearchField("dob");
-                      setShowResults(true);
-                    }} 
+                      if (!selectedPatient) {
+                        setSearch(val);
+                        setActiveSearchField("dob");
+                        setShowResults(true);
+                      }
+                    }}
                     onFocus={() => {
-                      if (dob) {
+                      if (dob && !selectedPatient) {
                         setSearch(dob);
                         setActiveSearchField("dob");
                         setShowResults(true);
@@ -455,22 +705,36 @@ export default function AppointmentDialog({ open, onClose, slot, date, variant, 
                   {renderSearchResults("dob")}
                 </div>
               </div>
-
-              <div className="space-y-1.5">
-                <Label>PSF / UBS</Label>
-                <Select value={psf} onValueChange={setPsf}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecionar unidade..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {healthUnits.map(u => (
-                      <SelectItem key={u.id} value={u.name}>{u.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
             </div>
           )}
+
+          <div className="space-y-1.5">
+            <Label>PSF / UBS</Label>
+            <Select value={resolvedPsfValue} onValueChange={setPsf}>
+              <SelectTrigger>
+                <SelectValue placeholder="Selecionar unidade..." />
+              </SelectTrigger>
+              <SelectContent
+                position="popper"
+                side="bottom"
+                align="start"
+                sideOffset={4}
+                collisionPadding={16}
+                className="max-h-56 w-[var(--radix-select-trigger-width)]"
+              >
+                {psfOptions.map((unitName) => (
+                  <SelectItem key={unitName} value={unitName}>
+                    {unitName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {hasPsfChangedInEdit && editAppointment?.printed && (
+              <p className="text-[11px] font-medium text-slot-pending-accent">
+                Ao salvar com o novo posto, esta vaga voltará para Pendente (amarelo) para reimpressão.
+              </p>
+            )}
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
