@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback, lazy, Suspense } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Calendar as CalendarUI } from "@/components/ui/calendar";
 import InviteLink from "@/components/InviteLink";
+import LumaAssistant from "@/components/LumaAssistant";
+import BentoDraggableDock from "@/components/BentoDraggableDock";
+import type { LumaMood } from "@/components/LumaMascot";
 import { supabase } from "@/integrations/supabase/client";
 import { 
   CalendarDays, 
@@ -57,6 +60,7 @@ import { DEFAULT_SHIFTS, useShifts } from "@/hooks/useShifts";
 import { exportDayExcel } from "@/lib/exportUtils";
 import { useAuth } from "@/hooks/useAuth";
 import { formatValidLocalDate, isValidDate, parseValidLocalDate, toLocalDateKey } from "@/lib/dateUtils";
+import { emitBentoReaction, subscribeBentoReaction } from "@/lib/bentoEvents";
 
 type Tab = "agenda" | "pacientes" | "unidades" | "implanon" | "emprestimos" | "menu";
 
@@ -104,6 +108,37 @@ export default function Dashboard() {
   // Active shift for mobile view
   const [mobileShift, setMobileShift] = useState<"morning" | "afternoon">("morning");
 
+  // Bento 3D draggable floating assistant state
+  const [lumaOpen, setLumaOpen] = useState(false);
+  const [lumaMood, setLumaMood] = useState<LumaMood>("timido");
+  const [bentoSecondaryMood, setBentoSecondaryMood] = useState<LumaMood | null>(null);
+  const [bentoBubble, setBentoBubble] = useState<string | null>(null);
+  const [bentoSide, setBentoSide] = useState<"left" | "right">("right");
+  const reactionTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = subscribeBentoReaction((event) => {
+      if (reactionTimerRef.current) {
+        window.clearTimeout(reactionTimerRef.current);
+      }
+      setLumaMood(event.mood);
+      setBentoSecondaryMood(event.secondaryMood ?? null);
+      setBentoBubble(event.message ?? null);
+      reactionTimerRef.current = window.setTimeout(() => {
+        setBentoBubble(null);
+        setBentoSecondaryMood(null);
+        setLumaMood("calm");
+        reactionTimerRef.current = null;
+      }, event.durationMs ?? 3200);
+    });
+    return () => {
+      unsubscribe();
+      if (reactionTimerRef.current) {
+        window.clearTimeout(reactionTimerRef.current);
+      }
+    };
+  }, []);
+
   // ---- Persistent dialog state (survives tab switches within the app) ----
   const { hasDraft, clearDraft } = useAppointmentDraft();
   const DIALOG_KEY = "appt_dialog_state_v1";
@@ -141,6 +176,12 @@ export default function Dashboard() {
     };
     sessionStorage.setItem(DIALOG_KEY, JSON.stringify(state));
     setDialogState(state);
+    emitBentoReaction({
+      mood: "concentrado",
+      secondaryMood: "curioso",
+      message: "Acompanhando agendamento...",
+      durationMs: 2600,
+    });
   }, []);
 
   const openEditDialog = useCallback((appt: Appointment, variant: string) => {
@@ -152,6 +193,12 @@ export default function Dashboard() {
     };
     sessionStorage.setItem(DIALOG_KEY, JSON.stringify(state));
     setDialogState(state);
+    emitBentoReaction({
+      mood: "concentrado",
+      secondaryMood: "pensativo",
+      message: "Revisando agendamento...",
+      durationMs: 2600,
+    });
   }, []);
 
   const closeDialog = useCallback(() => {
@@ -344,7 +391,55 @@ export default function Dashboard() {
     toast.success("Excel exportado com sucesso", {
       description: "O arquivo foi baixado para sua pasta de Downloads.",
     });
+    emitBentoReaction({ mood: "orgulhoso", message: "Planilha baixada!" });
   };
+
+  // Contextual reaction when operator switches tabs (skipping initial mount)
+  const prevTabRef = useRef<Tab>(tab);
+  useEffect(() => {
+    if (prevTabRef.current === tab) return;
+    prevTabRef.current = tab;
+    const tabReactions: Partial<Record<Tab, { mood: LumaMood; secondaryMood?: LumaMood; message: string }>> = {
+      agenda: { mood: "feliz", message: "De volta à Agenda" },
+      pacientes: { mood: "curioso", message: "Abrindo Pacientes" },
+      unidades: { mood: "orgulhoso", message: "Unidades de Saúde" },
+      implanon: { mood: "curioso", secondaryMood: "concentrado", message: "Área do Implanon" },
+      emprestimos: { mood: "pensativo", message: "Conferindo Empréstimos" },
+    };
+    const cfg = tabReactions[tab];
+    if (cfg) {
+      emitBentoReaction({ mood: cfg.mood, secondaryMood: cfg.secondaryMood, message: cfg.message, durationMs: 2200 });
+    }
+  }, [tab]);
+
+  // Typing in agenda search makes Bento focus & look curious
+  const wasSearchingRef = useRef(false);
+  useEffect(() => {
+    if (lumaOpen || bentoBubble) return;
+    const isSearching = agendaSearch.trim().length > 0;
+    if (isSearching && !wasSearchingRef.current) {
+      wasSearchingRef.current = true;
+      setLumaMood("concentrado");
+      setBentoSecondaryMood("curioso");
+    } else if (!isSearching && wasSearchingRef.current) {
+      wasSearchingRef.current = false;
+      setBentoSecondaryMood(null);
+      setLumaMood("calm");
+    }
+  }, [agendaSearch, lumaOpen, bentoBubble]);
+
+  // Alert reaction when the operator opens a 100% full day
+  const lastFullDateNotifiedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (sched.loading || !sched.selectedDate) return;
+    if (lastFullDateNotifiedRef.current === sched.selectedDate) return;
+    if (totalSlots > 0 && totalOccupied >= totalSlots) {
+      lastFullDateNotifiedRef.current = sched.selectedDate;
+      emitBentoReaction({ mood: "surpreso", message: "Dia lotado!", durationMs: 3200 });
+    } else {
+      lastFullDateNotifiedRef.current = sched.selectedDate;
+    }
+  }, [sched.loading, sched.selectedDate, totalOccupied, totalSlots]);
 
   const getHeaderTitle = () => {
     switch (tab) {
@@ -366,7 +461,13 @@ export default function Dashboard() {
   return (
     <>
     <div className="flex h-[100dvh] overflow-hidden bg-background">
-      {!isMobile && <Sidebar activeTab={tab} onTabChange={(t) => setTab(t as Tab)} onSignOut={signOut} />}
+      {!isMobile && (
+        <Sidebar
+          activeTab={tab}
+          onTabChange={(t) => setTab(t as Tab)}
+          onSignOut={signOut}
+        />
+      )}
       
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col overflow-hidden relative">
@@ -405,17 +506,17 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              {tab === "agenda" && (
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {!isToday && (
-                    <button
-                      type="button"
-                      onClick={handleToday}
-                      className="h-8 px-2.5 rounded-full text-xs font-semibold text-primary bg-primary/10 active:bg-primary/20 transition-colors"
-                    >
-                      Hoje
-                    </button>
-                  )}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {tab === "agenda" && !isToday && (
+                  <button
+                    type="button"
+                    onClick={handleToday}
+                    className="h-8 px-2.5 rounded-full text-xs font-semibold text-primary bg-primary/10 active:bg-primary/20 transition-colors"
+                  >
+                    Hoje
+                  </button>
+                )}
+                {tab === "agenda" && (
                   <button
                     type="button"
                     onClick={handleExport}
@@ -425,8 +526,8 @@ export default function Dashboard() {
                   >
                     <Download className="w-[18px] h-[18px]" aria-hidden="true" />
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </header>
         )}
@@ -1154,6 +1255,30 @@ export default function Dashboard() {
           preselectedPatient={preselectedPatient}
         />
       )}
+
+      {/* Draggable Floating Bento 3D (AssistiveTouch / Mercado Pago style) */}
+      {!lumaOpen && (
+        <BentoDraggableDock
+          mood={lumaMood}
+          secondaryMood={bentoSecondaryMood}
+          bubble={bentoBubble}
+          isMobile={isMobile}
+          onOpen={() => setLumaOpen(true)}
+          onSideChange={setBentoSide}
+        />
+      )}
+
+      {/* Bento 3D AI Companion Chat */}
+      <LumaAssistant
+        open={lumaOpen}
+        onOpenChange={setLumaOpen}
+        mood={lumaMood}
+        onMoodChange={setLumaMood}
+        selectedDate={sched.selectedDate}
+        activeTab={tab}
+        isMobile={isMobile}
+        side={bentoSide}
+      />
     </>
   );
 }

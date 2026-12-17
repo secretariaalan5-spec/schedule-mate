@@ -259,7 +259,7 @@ function SlotPanel({ title, slots, appointments, date, variant, defaultTime, vac
       )}
 
       {/* Slot List — iOS Grouped Inset List on mobile, cards on desktop */}
-      <div className={cn("flex-1 overflow-y-auto no-scrollbar", isMobile ? "pb-2" : "pb-8 space-y-2")}>
+      <div className={cn("flex-1 overflow-y-auto no-scrollbar", isMobile ? "pb-20" : "pb-24 space-y-2")}>
         {isLoading ? (
           <div className="space-y-2" aria-busy="true" aria-label="Carregando consultas">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -304,17 +304,16 @@ function SlotPanel({ title, slots, appointments, date, variant, defaultTime, vac
                     key={slot}
                     type="button"
                     onClick={() => onOpenNewDialog(slot, variant)}
-                    className="w-full min-h-[50px] px-3.5 py-2.5 text-left flex items-center justify-between active:bg-muted/70 focus-visible:outline-none focus-visible:bg-muted/60 transition-colors"
+                    className="w-full min-h-[50px] px-3.5 py-2.5 text-left flex items-center gap-3 active:bg-muted/70 focus-visible:outline-none focus-visible:bg-muted/60 transition-colors"
                   >
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono text-xs font-medium tabular-nums text-muted-foreground/75 w-5 text-right">
-                        {slotNum}
-                      </span>
-                      <span className="text-[14px] text-muted-foreground">Vaga livre</span>
-                    </div>
-                    <span className="h-7 w-7 rounded-full bg-muted/70 flex items-center justify-center text-muted-foreground">
+                    <span className="font-mono text-xs font-medium tabular-nums text-muted-foreground/75 w-5 text-right shrink-0">
+                      {slotNum}
+                    </span>
+                    <span className="h-7 w-7 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
                       <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
                     </span>
+                    <span className="text-[14px] font-medium text-foreground/80">Agendar</span>
+                    <span className="text-xs text-muted-foreground/75">· Livre</span>
                   </button>
                 );
               }
@@ -590,16 +589,16 @@ function SlotPanel({ title, slots, appointments, date, variant, defaultTime, vac
                 <button
                   type="button"
                   onClick={() => onOpenNewDialog(slot, variant)}
-                  className="w-full min-h-[44px] sm:min-h-0 text-left bg-card rounded-lg border border-border px-3.5 py-2.5 flex items-center justify-between text-muted-foreground hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors group"
+                  className="w-full min-h-[44px] sm:min-h-0 text-left bg-card rounded-lg border border-border px-3.5 py-2.5 flex items-center gap-3 text-muted-foreground hover:border-primary/40 hover:bg-primary/[0.02] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors group"
                 >
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono text-xs tabular-nums text-muted-foreground/75 w-5 text-right">{slotNum}</span>
-                    <span className="text-xs text-muted-foreground">Livre</span>
-                  </div>
-                  <span className="text-xs font-medium flex items-center gap-1 text-muted-foreground group-hover:text-primary transition-colors">
-                    <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">Agendar</span>
+                  <span className="font-mono text-xs tabular-nums text-muted-foreground/75 w-5 text-right shrink-0">
+                    {slotNum}
                   </span>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground/75 group-hover:text-primary transition-colors">
+                    <UserPlus className="w-3.5 h-3.5 text-muted-foreground group-hover:text-primary transition-colors" aria-hidden="true" />
+                    <span>Agendar</span>
+                  </span>
+                  <span className="text-[11px] text-muted-foreground/70">· Vaga livre</span>
                 </button>
               )}
             </div>

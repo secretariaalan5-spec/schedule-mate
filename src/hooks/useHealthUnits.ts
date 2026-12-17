@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { emitBentoReaction } from "@/lib/bentoEvents";
 
 export interface HealthUnit {
   id: string;
@@ -93,11 +94,13 @@ export function useHealthUnitsMutations() {
     },
     onSuccess: () => {
       toast.success("Unidade de saúde adicionada");
+      emitBentoReaction({ mood: "wink", message: "Unidade salva!" });
       queryClient.invalidateQueries({ queryKey: ["health_units"] });
       queryClient.invalidateQueries({ queryKey: ["health_units_patient_counts"] });
     },
     onError: (error: any) => {
       toast.error("Erro ao adicionar unidade: " + error.message);
+      emitBentoReaction({ mood: "alert", message: "Ops! Erro na unidade." });
     }
   });
 
@@ -121,6 +124,7 @@ export function useHealthUnitsMutations() {
     },
     onSuccess: () => {
       toast.success("Unidade de saúde atualizada");
+      emitBentoReaction({ mood: "wink", message: "Unidade salva!" });
       queryClient.invalidateQueries({ queryKey: ["health_units"] });
       // Invalidate patients count in case a unit was renamed (names are text field links)
       queryClient.invalidateQueries({ queryKey: ["health_units_patient_counts"] });
@@ -128,6 +132,7 @@ export function useHealthUnitsMutations() {
     },
     onError: (error: any) => {
       toast.error("Erro ao atualizar unidade: " + error.message);
+      emitBentoReaction({ mood: "alert", message: "Ops! Erro na unidade." });
     }
   });
 
@@ -142,11 +147,13 @@ export function useHealthUnitsMutations() {
     },
     onSuccess: () => {
       toast.success("Unidade de saúde removida");
+      emitBentoReaction({ mood: "pleading", message: "Unidade removida." });
       queryClient.invalidateQueries({ queryKey: ["health_units"] });
       queryClient.invalidateQueries({ queryKey: ["health_units_patient_counts"] });
     },
     onError: (error: any) => {
       toast.error("Erro ao remover unidade: " + error.message);
+      emitBentoReaction({ mood: "alert", message: "Ops! Erro na unidade." });
     }
   });
 

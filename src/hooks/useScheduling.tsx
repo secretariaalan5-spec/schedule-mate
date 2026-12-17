@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
 import { formatValidLocalDate, parseValidLocalDate, toLocalDateKey, validLocalDateKeyOrNull } from "@/lib/dateUtils";
+import { emitBentoReaction } from "@/lib/bentoEvents";
 
 export interface Patient {
   id: string;
@@ -146,6 +147,7 @@ export function useScheduling() {
     },
     onSuccess: () => {
       toast.success("Consulta agendada");
+      emitBentoReaction({ mood: "muito_feliz", message: "Consulta agendada!" });
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
       queryClient.invalidateQueries({ queryKey: ["appointmentCounts"] });
     },
@@ -154,11 +156,13 @@ export function useScheduling() {
       const code = String(error?.code || "");
       if (code === "23505" || msg.toLowerCase().includes("duplicate key") || msg.toLowerCase().includes("unique constraint")) {
         toast.error("Esta vaga acabou de ser ocupada por outro atendimento. Escolha outra vaga livre.");
+        emitBentoReaction({ mood: "assustado", message: "Eita! Vaga já ocupada!" });
         queryClient.invalidateQueries({ queryKey: ["appointments"] });
         queryClient.invalidateQueries({ queryKey: ["appointmentCounts"] });
         return;
       }
       toast.error("Erro ao agendar: " + (msg || "tente novamente"));
+      emitBentoReaction({ mood: "preocupado", message: "Ops! Não deu pra agendar." });
     }
   });
 
@@ -169,6 +173,7 @@ export function useScheduling() {
     },
     onSuccess: () => {
       toast.success("Consulta atualizada");
+      emitBentoReaction({ mood: "feliz", secondaryMood: "travesso", message: "Consulta atualizada!" });
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
     },
     onError: (error: any) => {
@@ -176,11 +181,13 @@ export function useScheduling() {
       const code = String(error?.code || "");
       if (code === "23505" || msg.toLowerCase().includes("duplicate key") || msg.toLowerCase().includes("unique constraint")) {
         toast.error("Esta vaga acabou de ser ocupada por outro atendimento. Escolha outra vaga livre.");
+        emitBentoReaction({ mood: "preocupado", message: "Ops! Algo deu errado." });
         queryClient.invalidateQueries({ queryKey: ["appointments"] });
         queryClient.invalidateQueries({ queryKey: ["appointmentCounts"] });
         return;
       }
       toast.error("Erro ao agendar: " + (msg || "tente novamente"));
+      emitBentoReaction({ mood: "preocupado", message: "Ops! Algo deu errado." });
     }
   });
 
@@ -191,6 +198,7 @@ export function useScheduling() {
     },
     onSuccess: () => {
       toast.success("Horário atualizado");
+      emitBentoReaction({ mood: "orgulhoso", message: "Horário ajustado!" });
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
     },
     onError: (error: any) => {
@@ -198,11 +206,13 @@ export function useScheduling() {
       const code = String(error?.code || "");
       if (code === "23505" || msg.toLowerCase().includes("duplicate key") || msg.toLowerCase().includes("unique constraint")) {
         toast.error("Esta vaga acabou de ser ocupada por outro atendimento. Escolha outra vaga livre.");
+        emitBentoReaction({ mood: "preocupado", message: "Ops! Algo deu errado." });
         queryClient.invalidateQueries({ queryKey: ["appointments"] });
         queryClient.invalidateQueries({ queryKey: ["appointmentCounts"] });
         return;
       }
       toast.error("Erro ao agendar: " + (msg || "tente novamente"));
+      emitBentoReaction({ mood: "preocupado", message: "Ops! Algo deu errado." });
     }
   });
 
@@ -213,6 +223,7 @@ export function useScheduling() {
     },
     onSuccess: () => {
       toast.success("Consulta removida");
+      emitBentoReaction({ mood: "triste", message: "Vaga liberada..." });
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
       queryClient.invalidateQueries({ queryKey: ["appointmentCounts"] });
     },
@@ -221,11 +232,13 @@ export function useScheduling() {
       const code = String(error?.code || "");
       if (code === "23505" || msg.toLowerCase().includes("duplicate key") || msg.toLowerCase().includes("unique constraint")) {
         toast.error("Esta vaga acabou de ser ocupada por outro atendimento. Escolha outra vaga livre.");
+        emitBentoReaction({ mood: "preocupado", message: "Ops! Algo deu errado." });
         queryClient.invalidateQueries({ queryKey: ["appointments"] });
         queryClient.invalidateQueries({ queryKey: ["appointmentCounts"] });
         return;
       }
       toast.error("Erro ao agendar: " + (msg || "tente novamente"));
+      emitBentoReaction({ mood: "preocupado", message: "Ops! Algo deu errado." });
     }
   });
 

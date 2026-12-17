@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { syncPatientRegistry, type SharedPatientData } from "@/lib/patientRegistry";
 import { validLocalDateKeyOrNull } from "@/lib/dateUtils";
+import { emitBentoReaction } from "@/lib/bentoEvents";
 
 const db = supabase as any;
 
@@ -123,9 +124,13 @@ export function useImplanon(patientId?: string) {
     },
     onSuccess: () => {
       toast.success("Registro de Implanon salvo");
+      emitBentoReaction({ mood: "happy", message: "Implanon salvo!" });
       invalidate();
     },
-    onError: (e: any) => toast.error(e.message ?? "Erro ao salvar registro"),
+    onError: (e: any) => {
+      toast.error(e.message ?? "Erro ao salvar registro");
+      emitBentoReaction({ mood: "alert", message: "Ops! Erro no Implanon." });
+    },
   });
 
   const update = useMutation({
@@ -141,9 +146,13 @@ export function useImplanon(patientId?: string) {
     },
     onSuccess: () => {
       toast.success("Registro atualizado");
+      emitBentoReaction({ mood: "wink", message: "Implanon atualizado!" });
       invalidate();
     },
-    onError: (e: any) => toast.error(e.message ?? "Erro ao atualizar"),
+    onError: (e: any) => {
+      toast.error(e.message ?? "Erro ao atualizar");
+      emitBentoReaction({ mood: "alert", message: "Ops! Erro no Implanon." });
+    },
   });
 
   const remove = useMutation({
@@ -153,9 +162,13 @@ export function useImplanon(patientId?: string) {
     },
     onSuccess: () => {
       toast.success("Registro excluído");
+      emitBentoReaction({ mood: "pleading", message: "Registro excluído." });
       invalidate();
     },
-    onError: (e: any) => toast.error(e.message ?? "Erro ao excluir"),
+    onError: (e: any) => {
+      toast.error(e.message ?? "Erro ao excluir");
+      emitBentoReaction({ mood: "alert", message: "Ops! Erro no Implanon." });
+    },
   });
 
   const regenerateUnitToken = useMutation({

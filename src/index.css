@@ -198,6 +198,38 @@
   padding-top: env(safe-area-inset-top);
 }
 
+/* Luma mascot organic motion */
+@keyframes luma-breathe {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-2.5px) scale(1.025); }
+}
+
+@keyframes luma-blink {
+  0%, 44%, 48%, 92%, 96%, 100% { transform: scaleY(1); }
+  46%, 94% { transform: scaleY(0.12); }
+}
+
+@keyframes luma-glow {
+  0%, 100% { opacity: 0.45; transform: scale(0.96); }
+  50% { opacity: 0.85; transform: scale(1.06); }
+}
+
+.luma-breathe {
+  animation: luma-breathe 3.6s ease-in-out infinite;
+}
+
+.luma-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: luma-blink 5.4s ease-in-out infinite;
+}
+
+.luma-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: luma-glow 2.4s ease-in-out infinite;
+}
+
 /* Prevent zoom on input focus for iOS */
 @media screen and (max-width: 768px) {
   input, select, textarea {

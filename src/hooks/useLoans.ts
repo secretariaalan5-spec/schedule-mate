@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { emitBentoReaction } from "@/lib/bentoEvents";
 
 export type Glucometer = {
   id: string;
@@ -50,9 +51,13 @@ export function useGlucometers() {
     },
     onSuccess: () => {
       toast.success("Glicosímetro cadastrado");
+      emitBentoReaction({ mood: "happy", message: "Aparelho cadastrado!" });
       qc.invalidateQueries({ queryKey: ["glucometers"] });
     },
-    onError: (e: any) => toast.error(e.message ?? "Erro ao cadastrar"),
+    onError: (e: any) => {
+      toast.error(e.message ?? "Erro ao cadastrar");
+      emitBentoReaction({ mood: "alert", message: "Ops! Erro no empréstimo." });
+    },
   });
 
   const remove = useMutation({
@@ -62,9 +67,13 @@ export function useGlucometers() {
     },
     onSuccess: () => {
       toast.success("Glicosímetro removido");
+      emitBentoReaction({ mood: "pleading", message: "Registro removido." });
       qc.invalidateQueries({ queryKey: ["glucometers"] });
     },
-    onError: (e: any) => toast.error(e.message ?? "Erro ao remover"),
+    onError: (e: any) => {
+      toast.error(e.message ?? "Erro ao remover");
+      emitBentoReaction({ mood: "alert", message: "Ops! Erro no empréstimo." });
+    },
   });
 
   return { ...query, add, remove };
@@ -117,9 +126,13 @@ export function useLoans(patientId?: string) {
     },
     onSuccess: () => {
       toast.success("Empréstimo registrado");
+      emitBentoReaction({ mood: "happy", message: "Empréstimo registrado!" });
       invalidate();
     },
-    onError: (e: any) => toast.error(e.message ?? "Erro ao registrar empréstimo"),
+    onError: (e: any) => {
+      toast.error(e.message ?? "Erro ao registrar empréstimo");
+      emitBentoReaction({ mood: "alert", message: "Ops! Erro no empréstimo." });
+    },
   });
 
   const renew = useMutation({
@@ -132,9 +145,13 @@ export function useLoans(patientId?: string) {
     },
     onSuccess: () => {
       toast.success("Empréstimo renovado");
+      emitBentoReaction({ mood: "wink", message: "Prazo renovado!" });
       invalidate();
     },
-    onError: (e: any) => toast.error(e.message ?? "Erro ao renovar"),
+    onError: (e: any) => {
+      toast.error(e.message ?? "Erro ao renovar");
+      emitBentoReaction({ mood: "alert", message: "Ops! Erro no empréstimo." });
+    },
   });
 
   const returnLoan = useMutation({
@@ -147,9 +164,13 @@ export function useLoans(patientId?: string) {
     },
     onSuccess: () => {
       toast.success("Devolução registrada");
+      emitBentoReaction({ mood: "happy", message: "Devolução registrada!" });
       invalidate();
     },
-    onError: (e: any) => toast.error(e.message ?? "Erro ao devolver"),
+    onError: (e: any) => {
+      toast.error(e.message ?? "Erro ao devolver");
+      emitBentoReaction({ mood: "alert", message: "Ops! Erro no empréstimo." });
+    },
   });
 
   const remove = useMutation({
@@ -159,9 +180,13 @@ export function useLoans(patientId?: string) {
     },
     onSuccess: () => {
       toast.success("Empréstimo excluído");
+      emitBentoReaction({ mood: "pleading", message: "Registro removido." });
       invalidate();
     },
-    onError: (e: any) => toast.error(e.message ?? "Erro ao excluir"),
+    onError: (e: any) => {
+      toast.error(e.message ?? "Erro ao excluir");
+      emitBentoReaction({ mood: "alert", message: "Ops! Erro no empréstimo." });
+    },
   });
 
   return { ...query, create, renew, returnLoan, remove };

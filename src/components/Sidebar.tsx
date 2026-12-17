@@ -27,7 +27,11 @@ const navItems = [
   { id: "emprestimos", label: "Empréstimos", icon: HandCoins },
 ];
 
-export default function Sidebar({ activeTab, onTabChange, onSignOut }: SidebarProps) {
+export default function Sidebar({
+  activeTab,
+  onTabChange,
+  onSignOut,
+}: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const { user } = useAuth();

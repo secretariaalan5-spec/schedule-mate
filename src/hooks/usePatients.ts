@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Patient } from "./useScheduling";
 import { toast } from "sonner";
 import { validLocalDateKeyOrNull } from "@/lib/dateUtils";
+import { emitBentoReaction } from "@/lib/bentoEvents";
 
 const PAGE_SIZE = 50;
 
@@ -191,12 +192,14 @@ export function usePatients(search: string, filter: PatientsFilter = "all", psfF
     },
     onSuccess: () => {
       toast.success("Paciente cadastrada");
+      emitBentoReaction({ mood: "muito_feliz", message: "Paciente cadastrada!" });
       queryClient.invalidateQueries({ queryKey: ["patients"] });
       queryClient.invalidateQueries({ queryKey: ["patients-stats"] });
       queryClient.invalidateQueries({ queryKey: ["health_units_patient_counts"] });
     },
     onError: (error) => {
       toast.error("Erro: " + error.message);
+      emitBentoReaction({ mood: "preocupado", message: "Ops! Verifique o cadastro." });
     }
   });
 
@@ -208,11 +211,13 @@ export function usePatients(search: string, filter: PatientsFilter = "all", psfF
     },
     onSuccess: () => {
       toast.success("Paciente atualizada");
+      emitBentoReaction({ mood: "orgulhoso", message: "Prontuário atualizado!" });
       queryClient.invalidateQueries({ queryKey: ["patients"] });
       queryClient.invalidateQueries({ queryKey: ["health_units_patient_counts"] });
     },
     onError: (error) => {
       toast.error("Erro: " + error.message);
+      emitBentoReaction({ mood: "preocupado", message: "Ops! Verifique o cadastro." });
     }
   });
 
@@ -224,12 +229,14 @@ export function usePatients(search: string, filter: PatientsFilter = "all", psfF
     },
     onSuccess: () => {
       toast.success("Paciente removida");
+      emitBentoReaction({ mood: "triste", message: "Cadastro removido." });
       queryClient.invalidateQueries({ queryKey: ["patients"] });
       queryClient.invalidateQueries({ queryKey: ["patients-stats"] });
       queryClient.invalidateQueries({ queryKey: ["health_units_patient_counts"] });
     },
     onError: (error) => {
       toast.error("Erro: " + error.message);
+      emitBentoReaction({ mood: "preocupado", message: "Ops! Verifique o cadastro." });
     }
   });
 
@@ -244,12 +251,14 @@ export function usePatients(search: string, filter: PatientsFilter = "all", psfF
     },
     onSuccess: () => {
       toast.success("Cadastros unificados com sucesso!");
+      emitBentoReaction({ mood: "muito_feliz", message: "Prontuários unificados!" });
       queryClient.invalidateQueries({ queryKey: ["patients"] });
       queryClient.invalidateQueries({ queryKey: ["patients-stats"] });
       queryClient.invalidateQueries({ queryKey: ["health_units_patient_counts"] });
     },
     onError: (error) => {
       toast.error("Erro ao unificar: " + error.message);
+      emitBentoReaction({ mood: "preocupado", message: "Ops! Verifique o cadastro." });
     }
   });
 

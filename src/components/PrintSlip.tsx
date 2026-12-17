@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import type { Appointment } from "@/hooks/useScheduling";
 import { formatValidLocalDate } from "@/lib/dateUtils";
+import { emitBentoReaction } from "@/lib/bentoEvents";
 
 interface SlipData {
   patientName: string;
@@ -86,6 +87,7 @@ export async function printAppointments(
   const printWindow = window.open("", "_blank");
   if (!printWindow) {
     toast.error("Popup bloqueado. Permita popups para imprimir.");
+    emitBentoReaction({ mood: "assustado", message: "Ops! Erro ao imprimir." });
     return;
   }
 
@@ -136,10 +138,12 @@ export async function printAppointments(
     console.error("Error marking as printed:", error);
   } else {
     toast.success(`${ids.length} comprovante(s) marcado(s) como impresso(s)`);
+    emitBentoReaction({ mood: "orgulhoso", message: "Fichas prontas!" });
     onRefresh?.();
   }
   } catch (error: any) {
     console.error("Erro inesperado na impressão:", error);
     toast.error("Erro inesperado ao gerar comprovante: " + (error?.message || ""));
+    emitBentoReaction({ mood: "assustado", message: "Ops! Erro ao imprimir." });
   }
 }

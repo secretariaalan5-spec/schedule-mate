@@ -38,7 +38,6 @@ import {
   MapPin,
   Users,
   Building,
-  ChevronRight,
   X,
   AlertCircle,
   RefreshCw,
@@ -431,7 +430,7 @@ export default function HealthUnitsManager() {
 
       {/* Unified List View on Desk Backdrop */}
       <ScrollArea className="flex-1 min-h-0 w-full bg-sheet-desk">
-        <div className="p-3 sm:p-5 pb-10">
+        <div className="p-3 sm:p-5 pb-24">
           {isLoading ? (
             <div
               className="bg-sheet-paper border border-sheet-rule rounded-lg divide-y divide-sheet-rule overflow-hidden"
@@ -477,11 +476,11 @@ export default function HealthUnitsManager() {
           ) : (
             <div className="bg-sheet-paper border border-sheet-rule rounded-lg overflow-hidden shadow-sm">
               {/* Desktop List Header */}
-              <div className="hidden md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.35fr)_190px_104px] gap-4 px-4 py-2.5 bg-muted/40 border-b border-sheet-rule text-[11px] font-medium text-muted-foreground">
+              <div className="hidden md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.35fr)_76px_190px] gap-4 px-4 py-2.5 bg-muted/40 border-b border-sheet-rule text-[11px] font-medium text-muted-foreground">
                 <span>Unidade (PSF / UBS)</span>
                 <span>Endereço</span>
-                <span>Pacientes vinculados</span>
-                <span className="text-right">Ações</span>
+                <span className="text-center">Ações</span>
+                <span className="text-right">Pacientes vinculados</span>
               </div>
 
               <ul className="divide-y divide-sheet-rule" aria-label="Lista de unidades de saúde">
@@ -493,13 +492,13 @@ export default function HealthUnitsManager() {
                   return (
                     <li
                       key={u.id}
-                      className="flex items-center justify-between gap-2 px-3 sm:px-4 py-3 hover:bg-muted/40 transition-colors group"
+                      className="flex items-center justify-between gap-2 px-3 sm:px-4 py-3 hover:bg-muted/40 transition-colors group md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.35fr)_76px_190px] md:gap-4"
                     >
                       {/* Primary Clickable Row Area (View linked patients) */}
                       <button
                         type="button"
                         onClick={() => setSelectedUnit(u)}
-                        className="flex-1 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.35fr)_190px] md:items-center md:gap-4"
+                        className="flex-1 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md md:col-span-2 md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.35fr)] md:items-center md:gap-4"
                       >
                         {/* Unit Name + Index */}
                         <div className="flex items-center justify-between gap-2 min-w-0">
@@ -511,10 +510,6 @@ export default function HealthUnitsManager() {
                               {u.name}
                             </span>
                           </div>
-                          {/* Mobile patient count badge */}
-                          <span className="md:hidden font-mono text-xs font-semibold tabular-nums text-foreground bg-muted px-2 py-0.5 rounded shrink-0">
-                            {patientCount.toLocaleString("pt-BR")}
-                          </span>
                         </div>
 
                         {/* Address */}
@@ -530,18 +525,10 @@ export default function HealthUnitsManager() {
                             {u.address || "Endereço não cadastrado"}
                           </span>
                         </div>
-
-                        {/* Desktop Patient Coverage Bar + Count */}
-                        <div className="hidden md:flex items-center gap-2.5 min-w-0">
-                          <Progress value={barPct} className="h-1.5 flex-1" />
-                          <span className="font-mono text-xs font-semibold tabular-nums text-foreground w-10 text-right shrink-0">
-                            {patientCount.toLocaleString("pt-BR")}
-                          </span>
-                        </div>
                       </button>
 
-                      {/* Row Actions (Sibling buttons: valid HTML + clean keyboard tab order) */}
-                      <div className="flex items-center gap-1 shrink-0 md:w-[96px] md:justify-end">
+                      {/* Row Actions (Placed left of the patient count column so they never collide with Bento) */}
+                      <div className="flex items-center gap-1 shrink-0 md:justify-center">
                         <Button
                           size="icon"
                           variant="ghost"
@@ -562,17 +549,20 @@ export default function HealthUnitsManager() {
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="hidden sm:inline-flex h-8 w-8 text-muted-foreground/60 group-hover:text-primary"
-                          onClick={() => setSelectedUnit(u)}
-                          title={`Ver pacientes de ${u.name}`}
-                          aria-label={`Ver pacientes de ${u.name}`}
-                        >
-                          <ChevronRight className="w-4 h-4" aria-hidden="true" />
-                        </Button>
                       </div>
+
+                      {/* Patient Coverage Bar + Count (clickable to view linked patients) */}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedUnit(u)}
+                        className="flex items-center gap-2.5 min-w-0 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+                        aria-label={`Ver ${patientCount} pacientes de ${u.name}`}
+                      >
+                        <Progress value={barPct} className="h-1.5 flex-1 hidden md:block" />
+                        <span className="font-mono text-xs font-semibold tabular-nums text-foreground bg-muted md:bg-transparent px-2 md:px-0 py-0.5 md:py-0 rounded md:w-10 text-right shrink-0">
+                          {patientCount.toLocaleString("pt-BR")}
+                        </span>
+                      </button>
                     </li>
                   );
                 })}
